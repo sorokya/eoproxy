@@ -1,6 +1,7 @@
 [server]
-host = "moffat.io"
-port = "8079"
+# host = "192.168.11.40"
+host = "game.endless-online.com"
+port = "8078"
 
 [proxy]
 host = "0.0.0.0"

@@ -1,7 +1,8 @@
+use bytes::{BufMut, Bytes, BytesMut};
 use chrono::{DateTime, Local};
 use eo::{
-    data::{encode_number, EOByte, StreamBuilder},
-    net::PacketProcessor,
+    data::{encode_number, EOByte},
+    net::{PacketProcessor, PacketSource},
     protocol::{PacketAction, PacketFamily},
 };
 use tokio::net::TcpStream;
@@ -9,8 +10,7 @@ use tokio::net::TcpStream;
 const PACKET_HEADER_SIZE: usize = 2;
 const PACKET_LENGTH_SIZE: usize = 2;
 
-use crate::PacketBuf;
-
+#[derive(Debug)]
 pub struct Bus {
     socket: TcpStream,
     pub packet_processor: PacketProcessor,
@@ -25,7 +25,7 @@ impl Bus {
     pub fn new(socket: TcpStream, name: String) -> Self {
         Self {
             socket,
-            packet_processor: PacketProcessor::new(),
+            packet_processor: PacketProcessor::default(),
             timestamp: Local::now(),
             name,
             packet_length: 0,
@@ -34,7 +34,7 @@ impl Bus {
         }
     }
 
-    pub async fn send_raw(&mut self, mut data: PacketBuf) -> std::io::Result<()> {
+    pub async fn send_raw(&mut self, mut data: Bytes) -> std::io::Result<()> {
         let packet_size = data.len();
 
         self.timestamp = Local::now();
@@ -42,56 +42,13 @@ impl Bus {
             "{} Send: [{}] {:?}",
             self.name,
             self.timestamp.format("%M:%S.%f"),
-            data
+            &data[..]
         );
 
         let length_bytes = encode_number(packet_size as u32);
-        data.insert(0, length_bytes[1]);
-        data.insert(0, length_bytes[0]);
-
-        match self.socket.try_write(&data) {
-            Ok(num_of_bytes_written) => {
-                if num_of_bytes_written != packet_size + PACKET_LENGTH_SIZE {
-                    error!(
-                        "Written bytes ({}) doesn't match packet size ({})",
-                        num_of_bytes_written, packet_size
-                    );
-                }
-            }
-            _ => {
-                error!("Error writing to socket");
-            }
-        }
-
-        Ok(())
-    }
-
-    pub async fn send(
-        &mut self,
-        action: PacketAction,
-        family: PacketFamily,
-        mut data: PacketBuf,
-    ) -> std::io::Result<()> {
-        let packet_size = PACKET_HEADER_SIZE + data.len();
-        let mut builder = StreamBuilder::with_capacity(PACKET_LENGTH_SIZE + packet_size);
-
-        builder.add_byte(action.to_byte());
-        builder.add_byte(family.to_byte());
-        builder.append(&mut data);
-
-        let mut buf = builder.get();
-        self.timestamp = Local::now();
-        debug!(
-            "{} Send: [{}] {:?}",
-            self.name,
-            self.timestamp.format("%M:%S.%f"),
-            buf
-        );
-        self.packet_processor.encode(&mut buf);
-
-        let length_bytes = encode_number(packet_size as u32);
-        buf.insert(0, length_bytes[1]);
-        buf.insert(0, length_bytes[0]);
+        let mut buf = BytesMut::with_capacity(2 + packet_size);
+        buf.put_slice(length_bytes[0..2].as_ref());
+        buf.put(data);
 
         match self.socket.try_write(&buf) {
             Ok(num_of_bytes_written) => {
@@ -110,7 +67,66 @@ impl Bus {
         Ok(())
     }
 
-    pub async fn recv(&mut self) -> Option<std::io::Result<PacketBuf>> {
+    pub async fn send(
+        &mut self,
+        action: EOByte,
+        family: EOByte,
+        data: Bytes,
+    ) -> std::io::Result<()> {
+        let packet_size = 2 + data.len();
+        let length_bytes = encode_number(packet_size as u32);
+
+        let mut buf = BytesMut::with_capacity(2 + packet_size);
+        buf.put_slice(length_bytes[0..2].as_ref());
+        buf.put_u8(action);
+        buf.put_u8(family);
+        buf.put(data);
+
+        self.timestamp = Local::now();
+        trace!(
+            "{} Send: [{}] {:?}",
+            self.name,
+            self.timestamp.format("%M:%S.%f"),
+            &buf[..]
+        );
+
+        let mut data_buf = buf.split_off(2);
+        if data_buf[0] != 0xFF && data_buf[1] != 0xFF {
+            self.packet_processor.encode(
+                match self.name.as_str() {
+                    "Server" => PacketSource::Client,
+                    _ => PacketSource::Server,
+                },
+                &mut data_buf,
+            );
+        }
+        buf.unsplit(data_buf);
+
+        trace!(
+            "{} Send Raw: [{}] {:?}",
+            self.name,
+            self.timestamp.format("%M:%S.%f"),
+            &buf[..]
+        );
+
+        match self.socket.try_write(&buf) {
+            Ok(num_of_bytes_written) => {
+                if num_of_bytes_written != packet_size + PACKET_LENGTH_SIZE {
+                    error!(
+                        "Written bytes ({}) doesn't match packet size ({})",
+                        num_of_bytes_written, packet_size
+                    );
+                }
+            }
+            _ => {
+                error!("Error writing to socket");
+            }
+        }
+
+        Ok(())
+    }
+
+    pub async fn recv(&mut self) -> Option<std::io::Result<Bytes>> {
         match self.get_packet_length().await {
             Some(Ok(packet_length)) => {
                 if packet_length > 0 {
@@ -119,17 +135,30 @@ impl Bus {
                         Some(Ok(_)) => {
                             let mut data_buf = self.buf.as_ref().unwrap().clone();
 
-                            debug!("{} Receive Raw: [{}] {:?}", self.name, self.timestamp.format("%M:%S.%f"), data_buf);
-                            self.packet_processor.decode(&mut data_buf);
+                            trace!(
+                                "{} Receive Raw: [{}] {:?}",
+                                self.name,
+                                self.timestamp.format("%M:%S.%f"),
+                                &data_buf[..]
+                            );
+
+                            self.packet_processor.decode(
+                                match self.name.as_str() {
+                                    "Server" => PacketSource::Server,
+                                    _ => PacketSource::Client,
+                                },
+                                &mut data_buf,
+                            );
 
                             self.timestamp = Local::now();
-                            debug!(
+                            trace!(
                                 "{} Receive: [{}] {:?}",
                                 self.name,
                                 self.timestamp.format("%M:%S.%f"),
-                                data_buf
+                                &data_buf[..]
                             );
                             self.buf = None;
+                            let data_buf = Bytes::from(data_buf);
                             Some(Ok(data_buf))
                         }
                         Some(Err(e)) => Some(Err(e)),

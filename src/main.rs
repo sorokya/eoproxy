@@ -2,19 +2,20 @@ const VERSION: &str = "0.0.0";
 
 #[macro_use]
 extern crate log;
+
 #[macro_use]
 extern crate serde_derive;
 
 use std::{cell::RefCell, collections::VecDeque};
 
-use chrono::Local;
+use bytes::Bytes;
+
 use eo::{
-    data::{EOByte, EOShort, Serializeable, StreamReader},
+    data::{EOByte, EOInt, EOShort, Serializeable, StreamBuilder, StreamReader},
+    net::ClientSequencer,
     protocol::{
-        server::{
-            init::{Init, InitData},
-            welcome,
-        },
+        client,
+        server::{self, init::InitData},
         PacketAction, PacketFamily,
     },
 };
@@ -22,35 +23,20 @@ use lazy_static::lazy_static;
 
 pub type PacketBuf = Vec<EOByte>;
 
+mod character;
+mod player;
 mod settings;
-use futures_util::SinkExt;
 use settings::Settings;
 use tokio::{
     net::{TcpListener, TcpStream},
-    sync::broadcast,
+    signal,
 };
-use tokio_tungstenite::{accept_async, tungstenite::protocol::Message};
-
-// mod player;
-// use player::Player;
 
 mod bus;
 use bus::Bus;
 
 lazy_static! {
     static ref SETTINGS: Settings = Settings::new().expect("Failed to load settings!");
-}
-
-#[derive(Debug, Clone, serde_derive::Serialize)]
-enum WSMessage {
-    AddPlayer,
-    RemovePlayer(u32),
-    SetPlayerId(u32),
-    Packet {
-        player_id: u32,
-        from: String,
-        buf: Vec<u8>,
-    },
 }
 
 #[tokio::main]
@@ -78,217 +64,300 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await
             .unwrap();
 
-    let websocket_listener = TcpListener::bind("127.0.0.1:9001").await.unwrap();
-
     info!(
         "listening at {}:{}",
         SETTINGS.proxy.host, SETTINGS.proxy.port
     );
 
-    let (tx, _) = broadcast::channel(32);
-
-    let tx2 = tx.clone();
     tokio::spawn(async move {
         loop {
-            let (client_socket, addr) = websocket_listener.accept().await.unwrap();
-            info!("New websocket connection from {}", addr);
-
-            let mut websocket = match accept_async(client_socket).await {
-                Ok(ws) => ws,
-                Err(e) => {
-                    error!("Failed to accept websocket connection: {}", e);
-                    continue;
-                }
-            };
-
-            let mut rx = tx2.subscribe();
+            let (client_socket, addr) = tcp_listener.accept().await.unwrap();
+            info!("connection accepted ({})", addr);
 
             tokio::spawn(async move {
-                while let Ok(msg) = rx.recv().await {
-                    let msg = serde_json::to_string(&msg).unwrap();
-                    websocket.send(Message::text(msg)).await.unwrap();
+                let server_socket = TcpStream::connect(format!(
+                    "{}:{}",
+                    SETTINGS.server.host, SETTINGS.server.port
+                ))
+                .await
+                .unwrap();
+
+                let mut client_bus = Bus::new(client_socket, "Client".to_string());
+                let mut sequencer = ClientSequencer::default();
+                let mut extra_param: EOInt = 0;
+                let mut server_bus = Bus::new(server_socket, "Server".to_string());
+                let mut client_queue: RefCell<VecDeque<Bytes>> = RefCell::new(VecDeque::new());
+                let mut server_queue: RefCell<VecDeque<Bytes>> = RefCell::new(VecDeque::new());
+
+                loop {
+                    tokio::select! {
+                        result = client_bus.recv() => match result {
+                            Some(Ok(packet)) => {
+                                client_queue.get_mut().push_back(packet);
+                            },
+                            Some(Err(e)) => {
+                                match e.kind() {
+                                    std::io::ErrorKind::BrokenPipe => {
+                                        info!("Client Closed by peer");
+                                        break;
+                                    },
+                                    _ => {
+                                        error!("Unknown error");
+                                        break;
+                                    }
+                                }
+                            },
+                            None => {
+                            }
+                        },
+                        result = server_bus.recv() => match result {
+                            Some(Ok(packet)) => {
+                                server_queue.get_mut().push_back(packet);
+                            },
+                            Some(Err(e)) => {
+                                match e.kind() {
+                                    std::io::ErrorKind::BrokenPipe => {
+                                        info!("Server Closed by peer");
+                                        break;
+                                    },
+                                    _ => {
+                                        error!("Unknown error");
+                                        break;
+                                    }
+                                }
+                            },
+                            None => {
+                            }
+                        },
+                    }
+
+                    if let Some(packet) = client_queue.get_mut().pop_front() {
+                        let string = String::from_utf8_lossy(&packet);
+
+                        let reader = StreamReader::new(packet.clone());
+                        reader.seek(2);
+
+                        let action = packet[0];
+                        let family = packet[1];
+
+                        let action_str = match PacketAction::from_byte(action) {
+                            Some(action) => format!("{:?}", action),
+                            None => format!("{}", action),
+                        };
+
+                        let family_str = match PacketFamily::from_byte(family) {
+                            Some(family) => format!("{:?}", family),
+                            None => format!("{}", family),
+                        };
+
+                        debug!(
+                            "C->S ({}_{}): {:X?}\n{}",
+                            family_str,
+                            action_str,
+                            &packet[..],
+                            string
+                        );
+
+                        let mut new_encryption: Option<EOShort> = None;
+                        if action == PacketAction::Init.to_byte()
+                            && family == PacketFamily::Init.to_byte()
+                        {
+                            let mut init_request = client::init::Init::default();
+                            init_request.deserialize(&reader);
+                            info!("Client init request: {:#?}", init_request);
+                            server_bus
+                                .packet_processor
+                                .set_challenge(init_request.challenge);
+                            client_bus
+                                .packet_processor
+                                .set_challenge(init_request.challenge);
+                            extra_param = init_request.challenge % 252;
+                        } else {
+                            reader.seek(1); // skip sequence
+                        }
+
+                        if action == PacketAction::Confirm.to_byte()
+                            && family == PacketFamily::Security.to_byte()
+                        {
+                            let mut reply = client::security::Confirm::default();
+                            reply.deserialize(&reader);
+                            info!("Client security confirm: {:#?}", reply);
+                        }
+
+                        if action == PacketAction::Request.to_byte()
+                            && family == PacketFamily::Play.to_byte()
+                        {
+                            reader.get_int(); // player_id
+                            new_encryption = Some(reader.get_char() as EOShort);
+                        }
+
+                        if action == PacketAction::Request.to_byte()
+                            && family == PacketFamily::Login.to_byte()
+                        {
+                            let mut request = client::login::Request::default();
+                            request.deserialize(&reader);
+                            info!("Login request: {:#?}", request);
+
+                            info!(
+                                "Password decrypted with key {}: {}",
+                                extra_param + 124,
+                                decrypt_string(&request.password, extra_param + 124)
+                            );
+                        }
+
+                        reader.reset();
+                        reader.seek(2);
+
+                        let mut builder = StreamBuilder::new();
+                        if action != PacketAction::Init.to_byte()
+                            && family != PacketFamily::Init.to_byte()
+                        {
+                            let sequence_bytes = sequencer.get_sequence_bytes();
+                            builder.add_byte(sequence_bytes[0]);
+                            reader.seek(1); // skip sequence
+                        }
+                        builder.append(reader.get_vec(reader.remaining()));
+                        server_bus
+                            .send(action, family, builder.get())
+                            .await
+                            .unwrap();
+
+                        if let Some(new_encryption) = new_encryption {
+                            client_bus
+                                .packet_processor
+                                .update_encryption_from_client(new_encryption);
+                            server_bus
+                                .packet_processor
+                                .update_encryption_from_client(new_encryption);
+                        }
+                    }
+
+                    if let Some(packet) = server_queue.get_mut().pop_front() {
+                        let string = String::from_utf8_lossy(&packet);
+                        let action = packet[0];
+                        let family = packet[1];
+
+                        let action_str = match PacketAction::from_byte(action) {
+                            Some(action) => format!("{:?}", action),
+                            None => format!("{}", action),
+                        };
+
+                        let family_str = match PacketFamily::from_byte(family) {
+                            Some(family) => format!("{:?}", family),
+                            None => format!("{}", family),
+                        };
+
+                        debug!(
+                            "S->C ({}_{}): {:X?}\n{}",
+                            family_str,
+                            action_str,
+                            &packet[..],
+                            string
+                        );
+
+                        let reader = StreamReader::new(packet.clone());
+                        reader.seek(2);
+
+                        let mut new_encryption: Option<EOShort> = None;
+
+                        if action == PacketAction::Init.to_byte()
+                            && family == PacketFamily::Init.to_byte()
+                        {
+                            let mut init_response = server::init::Init::default();
+                            init_response.deserialize(&reader);
+                            info!("Server init response: {:#?}", init_response);
+
+                            if let InitData::Ok(data) = init_response.data {
+                                server_bus.packet_processor.set_keys_from_init(
+                                    data.server_encryption_key,
+                                    data.client_encryption_key,
+                                );
+                                client_bus.packet_processor.set_keys_from_init(
+                                    data.server_encryption_key,
+                                    data.client_encryption_key,
+                                );
+                                sequencer.set_init_sequence(
+                                    data.seq_bytes[0] as EOInt,
+                                    data.seq_bytes[1] as EOInt,
+                                );
+                                extra_param += data.unk1 as EOInt;
+                            }
+                        }
+
+                        if action == PacketAction::Confirm.to_byte()
+                            && family == PacketFamily::Play.to_byte()
+                        {
+                            new_encryption = Some(reader.get_char() as EOShort);
+                        }
+
+                        if action == PacketAction::Set.to_byte()
+                            && family == PacketFamily::Security.to_byte()
+                        {
+                            let mut set = server::security::Set::default();
+                            set.deserialize(&reader);
+                            sequencer.set_new_initial_sequence_number(
+                                set.seq1 as EOInt,
+                                set.seq2 as EOInt,
+                            );
+                        }
+
+                        let mut builder = StreamBuilder::new();
+                        reader.reset();
+                        reader.seek(2);
+                        builder.append(reader.get_vec(reader.remaining()));
+                        client_bus
+                            .send(action, family, builder.get())
+                            .await
+                            .unwrap();
+
+                        if let Some(new_encryption) = new_encryption {
+                            client_bus
+                                .packet_processor
+                                .update_encryption_from_server(new_encryption);
+                            server_bus
+                                .packet_processor
+                                .update_encryption_from_server(new_encryption);
+                        }
+                    }
                 }
             });
         }
     });
 
-    let tx = tx.clone();
-    loop {
-        let (client_socket, addr) = tcp_listener.accept().await.unwrap();
-        info!("connection accepted ({})", addr);
+    match signal::ctrl_c().await {
+        Ok(()) => {}
 
-        let tx = tx.clone();
-
-        tokio::spawn(async move {
-            let server_socket =
-                TcpStream::connect(format!("{}:{}", SETTINGS.server.host, SETTINGS.server.port))
-                    .await
-                    .unwrap();
-
-            let mut client_bus = Bus::new(client_socket, "Client".to_string());
-            let mut server_bus = Bus::new(server_socket, "Server".to_string());
-            let mut client_queue: RefCell<VecDeque<PacketBuf>> = RefCell::new(VecDeque::new());
-            let mut server_queue: RefCell<VecDeque<PacketBuf>> = RefCell::new(VecDeque::new());
-            let mut player_id: EOShort = 0;
-            let mut character_name: Option<String> = None;
-
-            let _timestamp = Local::now();
-
-            tx.send(WSMessage::AddPlayer).unwrap();
-
-            loop {
-                tokio::select! {
-                    result = client_bus.recv() => match result {
-                        Some(Ok(packet)) => {
-                            client_queue.get_mut().push_back(packet);
-                        },
-                        Some(Err(e)) => {
-                            match e.kind() {
-                                std::io::ErrorKind::BrokenPipe => {
-                                    info!("Client Closed by peer");
-                                    tx.send(WSMessage::RemovePlayer(player_id.into())).unwrap();
-                                    break;
-                                },
-                                _ => {
-                                    error!("Unknown error");
-                                    tx.send(WSMessage::RemovePlayer(player_id.into())).unwrap();
-                                    break;
-                                }
-                            }
-                        },
-                        None => {
-                        }
-                    },
-                    result = server_bus.recv() => match result {
-                        Some(Ok(packet)) => {
-                            server_queue.get_mut().push_back(packet);
-                        },
-                        Some(Err(e)) => {
-                            match e.kind() {
-                                std::io::ErrorKind::BrokenPipe => {
-                                    info!("Server Closed by peer");
-                                    tx.send(WSMessage::RemovePlayer(player_id.into())).unwrap();
-                                    break;
-                                },
-                                _ => {
-                                    error!("Unknown error");
-                                    tx.send(WSMessage::RemovePlayer(player_id.into())).unwrap();
-                                    break;
-                                }
-                            }
-                        },
-                        None => {
-                        }
-                    },
-                }
-
-                if let Some(packet) = client_queue.get_mut().pop_front() {
-                    tx.send(WSMessage::Packet {
-                        player_id: player_id as u32,
-                        from: "Client".to_string(),
-                        buf: packet.clone(),
-                    })
-                    .unwrap();
-                    let action = PacketAction::from_byte(packet[0]).unwrap();
-                    let family = PacketFamily::from_byte(packet[1]).unwrap();
-
-                    debug!(
-                        "{}({}) From client: {:?}_{:?}\n{:?}\n",
-                        character_name.as_ref().unwrap_or(&String::new()),
-                        player_id,
-                        family,
-                        action,
-                        packet
-                    );
-
-                    let reader = StreamReader::new(&packet[2..]);
-                    let buf = reader.get_vec(reader.remaining());
-                    reader.reset();
-                    reader.seek(2);
-
-                    server_bus.send(action, family, buf).await.unwrap();
-                }
-
-                if let Some(packet) = server_queue.get_mut().pop_front() {
-                    tx.send(WSMessage::Packet {
-                        player_id: player_id as u32,
-                        from: "Server".to_string(),
-                        buf: packet.clone(),
-                    })
-                    .unwrap();
-
-                    let action = PacketAction::from_byte(packet[0]);
-                    if let Some(action) = action {
-                        let family = PacketFamily::from_byte(packet[1]).unwrap();
-
-                        debug!(
-                            "{}({}) From server: {:?}_{:?}\n{:?}\n",
-                            character_name.as_ref().unwrap_or(&String::new()),
-                            player_id,
-                            family,
-                            action,
-                            packet
-                        );
-
-                        let reader = StreamReader::new(&packet[2..]);
-                        let buf = reader.get_vec(reader.remaining());
-                        reader.reset();
-
-                        match family {
-                            PacketFamily::Init => match action {
-                                PacketAction::Init => {
-                                    let mut reply = Init::new();
-                                    reply.deserialize(&reader);
-                                    debug!("{:?}", reply);
-
-                                    match reply.data {
-                                        InitData::Ok(reply_ok) => {
-                                            player_id = reply_ok.player_id;
-
-                                            let _ = tx.send(WSMessage::SetPlayerId(player_id.into()));
-
-                                            server_bus.packet_processor.set_multiples(
-                                                reply_ok.encode_multiple,
-                                                reply_ok.decode_multiple,
-                                            );
-                                            client_bus.packet_processor.set_multiples(
-                                                reply_ok.decode_multiple,
-                                                reply_ok.encode_multiple,
-                                            );
-                                        }
-                                        _ => {}
-                                    }
-                                }
-                                _ => {}
-                            },
-                            PacketFamily::Welcome => match action {
-                                // PacketAction::Reply => {
-                                //     let mut reply = welcome::Reply::new();
-                                //     reply.deserialize(&reader);
-
-                                //     match reply.data {
-                                //         welcome::ReplyData::SelectCharacter(
-                                //             reply_select_character,
-                                //         ) => {
-                                //             character_name =
-                                //                 Some(reply_select_character.name.to_string());
-                                //         }
-                                //         _ => {}
-                                //     }
-                                // }
-                                _ => {}
-                            },
-                            _ => {}
-                        }
-
-                        client_bus.send(action, family, buf).await.unwrap();
-                    } else {
-                        client_bus.send_raw(packet).await.unwrap();
-                    }
-                }
-            }
-        });
+        Err(err) => {
+            eprintln!("Unable to listen for shutdown signal: {}", err);
+        }
     }
 
     Ok(())
+}
+
+fn encrypt_string(str: &str, key: EOInt) -> String {
+    let buf: Vec<u8> = str.as_bytes().to_vec();
+    let mut result: Vec<u8> = Vec::with_capacity(str.len() * 2);
+
+    for (i, &c) in buf.iter().enumerate() {
+        let encrypted_value = ((c as i32 + (i + 1) as i32 * key as i32) % 256) as u8;
+        result.push(0x41 + encrypted_value / 24);
+        result.push(0x41 + encrypted_value % 24);
+    }
+
+    String::from_utf8_lossy(&result).to_string()
+}
+
+fn decrypt_string(encrypted_str: &str, key: EOInt) -> String {
+    let buf: Vec<u8> = encrypted_str.as_bytes().to_vec();
+    let mut result: Vec<u8> = Vec::with_capacity(encrypted_str.len() / 2);
+
+    for i in 0..buf.len() / 2 {
+        let c1 = buf[i * 2] as i32 - 0x41;
+        let c2 = buf[i * 2 + 1] as i32 - 0x41;
+        let decrypted_value = c1 * 24 + c2 - (i + 1) as i32 * key as i32;
+        result.push(decrypted_value as u8);
+    }
+
+    String::from_utf8_lossy(&result).to_string()
 }
