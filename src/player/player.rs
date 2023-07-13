@@ -2,7 +2,7 @@ use std::{cell::RefCell, collections::VecDeque};
 
 use bytes::{BufMut, Bytes, BytesMut};
 use eo::{
-    data::{EOInt, EOShort},
+    data::{decode_number, EOInt, EOShort},
     net::ClientSequencer,
     protocol::{PacketAction, PacketFamily},
 };
@@ -93,6 +93,12 @@ impl Player {
             Command::SendToServer(action, family, data) => {
                 let mut buf = BytesMut::with_capacity(data.len() + 1);
                 let string = String::from_utf8_lossy(&data);
+                if action != PacketAction::Init && family != PacketFamily::Init {
+                    let sequence_bytes = self.sequencer.get_sequence_bytes();
+                    buf.put_u8(sequence_bytes[0]);
+                    trace!("Sequence: {}", decode_number(&sequence_bytes));
+                }
+
                 debug!(
                     "C->S ({:?}_{:?}): {:X?}\n{}",
                     family,
@@ -100,11 +106,6 @@ impl Player {
                     &data[..],
                     string
                 );
-
-                if action != PacketAction::Init && family != PacketFamily::Init {
-                    let sequence_bytes = self.sequencer.get_sequence_bytes();
-                    buf.put_u8(sequence_bytes[0]);
-                }
 
                 buf.put(data);
 
