@@ -1,41 +1,35 @@
 use bytes::Bytes;
-use eo::{
-    data::StreamReader,
-    protocol::{PacketAction, PacketFamily},
-};
+use eo::protocol::{PacketAction, PacketFamily};
 
-use super::PlayerHandle;
+use super::{
+    client::{init, play},
+    PlayerHandle,
+};
 
 pub async fn handle_client_packet(
     packet: Bytes,
     player: PlayerHandle,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let string = String::from_utf8_lossy(&packet);
+    let action = PacketAction::from_byte(packet[0]).unwrap();
+    let family = PacketFamily::from_byte(packet[1]).unwrap();
 
-    let reader = StreamReader::new(packet.clone());
-    reader.seek(2);
-
-    let action = packet[0];
-    let family = packet[1];
-
-    let action_str = match PacketAction::from_byte(action) {
-        Some(action) => format!("{:?}", action),
-        None => format!("{}", action),
+    let mut data = if action == PacketAction::Init && family == PacketFamily::Init {
+        packet.slice(2..)
+    } else {
+        packet.slice(3..)
     };
 
-    let family_str = match PacketFamily::from_byte(family) {
-        Some(family) => format!("{:?}", family),
-        None => format!("{}", family),
-    };
+    if action == PacketAction::Init && family == PacketFamily::Init {
+        data = init::init(player.clone(), data).await;
+    }
 
-    debug!(
-        "C->S ({}_{}): {:X?}\n{}",
-        family_str,
-        action_str,
-        &packet[..],
-        string
-    );
+    if action == PacketAction::Request && family == PacketFamily::Play {
+        data = play::request(player.clone(), data).await;
+    }
+
+    player.send_to_server(action, family, data);
+
+    player.set_busy(false);
 
     Ok(())
 }
-

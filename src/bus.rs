@@ -3,7 +3,6 @@ use chrono::{DateTime, Local};
 use eo::{
     data::{encode_number, EOByte},
     net::{PacketProcessor, PacketSource},
-    protocol::{PacketAction, PacketFamily},
 };
 use tokio::net::TcpStream;
 
@@ -34,7 +33,7 @@ impl Bus {
         }
     }
 
-    pub async fn send_raw(&mut self, mut data: Bytes) -> std::io::Result<()> {
+    pub async fn send_raw(&mut self, data: Bytes) -> std::io::Result<()> {
         let packet_size = data.len();
 
         self.timestamp = Local::now();

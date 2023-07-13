@@ -13,6 +13,7 @@ features = ["use_serde", "generate_protocol"]
 bytes = "1.0"
 config = { version = "0.12", features = ["toml", "ron"] }
 chrono = "0.4"
+rand = "0.8"
 lazy_static = "1.0"
 log = "0.4"
 pretty_env_logger = "0.4"

@@ -1,0 +1,25 @@
+use eo::data::EOShort;
+use tokio::sync::oneshot;
+
+use crate::player::PlayerHandle;
+
+#[derive(Debug)]
+pub enum Command {
+    AddPlayer {
+        respond_to: oneshot::Sender<()>,
+        player_id: EOShort,
+        player: PlayerHandle,
+    },
+    DropPlayer {
+        respond_to: oneshot::Sender<()>,
+        player_id: EOShort,
+    },
+    GetRandomPlayerId {
+        respond_to: oneshot::Sender<EOShort>,
+    },
+    UpdatePlayerId {
+        respond_to: oneshot::Sender<()>,
+        old_id: EOShort,
+        new_id: EOShort,
+    },
+}
