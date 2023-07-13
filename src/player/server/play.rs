@@ -6,7 +6,9 @@ use crate::player::PlayerHandle;
 pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
 
-    player.set_server_encryption_modifier(reader.get_char() as EOShort);
+    let modifier = reader.get_char() as EOShort;
+
+    player.set_server_encryption_modifier(modifier).await;
 
     data
 }

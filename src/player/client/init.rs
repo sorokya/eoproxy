@@ -14,7 +14,7 @@ pub async fn init(player: PlayerHandle, data: Bytes) -> Bytes {
 
     info!("Client init request: {:?}", request);
 
-    player.remember_challenge(request.challenge);
+    player.remember_challenge(request.challenge).await;
 
     data
 }

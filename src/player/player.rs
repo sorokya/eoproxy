@@ -29,7 +29,9 @@ pub struct Player {
     pub state: PlayerState,
     pub character: Option<Character>,
     pub session_id: Option<EOShort>,
-    pub busy: bool,
+    pub handling_client_packet: bool,
+    pub handling_server_packet: bool,
+    pub stupid_delay: bool,
 }
 
 impl Player {
@@ -61,7 +63,9 @@ impl Player {
             state: PlayerState::Uninitialized,
             character: None,
             session_id: None,
-            busy: false,
+            handling_client_packet: false,
+            handling_server_packet: false,
+            stupid_delay: true,
         })
     }
 
@@ -75,7 +79,7 @@ impl Player {
                 info!("player connection closed: {:?}", reason);
                 return false;
             }
-            Command::SendToClient(action, family, data) => {
+            Command::SendToClient(action, family, data, tx) => {
                 let string = String::from_utf8_lossy(&data);
                 debug!(
                     "S->C ({:?}_{:?}): {:X?}\n{}",
@@ -89,14 +93,26 @@ impl Player {
                     .client_bus
                     .send(action.to_byte(), family.to_byte(), data)
                     .await;
+
+                if let Some(modifier) = self.server_encryption_modifier {
+                    debug!("Updating encryption from server!");
+                    self.client_bus
+                        .packet_processor
+                        .update_encryption_from_server(modifier);
+                    self.server_bus
+                        .packet_processor
+                        .update_encryption_from_server(modifier);
+                    self.server_encryption_modifier = None;
+                }
+
+                let _ = tx.send(());
             }
-            Command::SendToServer(action, family, data) => {
+            Command::SendToServer(action, family, data, tx) => {
                 let mut buf = BytesMut::with_capacity(data.len() + 1);
                 let string = String::from_utf8_lossy(&data);
                 if action != PacketAction::Init && family != PacketFamily::Init {
                     let sequence_bytes = self.sequencer.get_sequence_bytes();
                     buf.put_u8(sequence_bytes[0]);
-                    trace!("Sequence: {}", decode_number(&sequence_bytes));
                 }
 
                 debug!(
@@ -113,18 +129,44 @@ impl Player {
                     .server_bus
                     .send(action.to_byte(), family.to_byte(), buf.freeze())
                     .await;
+
+                if let Some(modifier) = self.client_encryption_modifier {
+                    self.client_bus
+                        .packet_processor
+                        .update_encryption_from_client(modifier);
+                    self.server_bus
+                        .packet_processor
+                        .update_encryption_from_client(modifier);
+                    self.client_encryption_modifier = None;
+                }
+
+                let _ = tx.send(());
             }
-            Command::SetBusy(busy) => {
-                self.busy = busy;
+            Command::SetHandlingClientPacket {
+                respond_to,
+                handling_client_packet,
+            } => {
+                self.handling_client_packet = handling_client_packet;
+                let _ = respond_to.send(());
             }
-            Command::SetId(player_id) => {
-                self.world.update_player_id(self.id, player_id).await;
-                self.id = player_id;
+            Command::SetHandlingServerPacket {
+                respond_to,
+                handling_server_packet,
+            } => {
+                self.handling_server_packet = handling_server_packet;
+                let _ = respond_to.send(());
             }
-            Command::SetInitialSequence { s1, s2 } => {
+            Command::SetId { respond_to, id } => {
+                self.world.update_player_id(self.id, id).await;
+                self.id = id;
+                let _ = respond_to.send(());
+            }
+            Command::SetInitialSequence { respond_to, s1, s2 } => {
                 self.sequencer.set_init_sequence(s1 as EOInt, s2 as EOInt);
+                let _ = respond_to.send(());
             }
             Command::SetEncryptionKeys {
+                respond_to,
                 server_encryption_key,
                 client_encryption_key,
             } => {
@@ -134,11 +176,18 @@ impl Player {
                 self.server_bus
                     .packet_processor
                     .set_keys_from_init(server_encryption_key, client_encryption_key);
+
+                let _ = respond_to.send(());
             }
-            Command::RememberChallenge(challenge) => {
+            Command::RememberChallenge {
+                respond_to,
+                challenge,
+            } => {
                 self.client_bus.packet_processor.set_challenge(challenge);
                 self.server_bus.packet_processor.set_challenge(challenge);
                 self.extra_param = Some(challenge % 252);
+
+                let _ = respond_to.send(());
             }
             Command::SetState(state) => self.state = state,
             Command::SetPingSequence { respond_to, s1, s2 } => {
@@ -146,11 +195,28 @@ impl Player {
                     .set_new_initial_sequence_number(s1 as EOInt, s2 as EOInt);
                 let _ = respond_to.send(());
             }
-            Command::SetClientEncryptionModifier(value) => {
-                self.client_encryption_modifier = Some(value)
+            Command::IncrementExtraParam { respond_to, amount } => {
+                if let Some(param) = self.extra_param {
+                    self.extra_param = Some(param + amount);
+                } else {
+                    self.extra_param = Some(amount);
+                }
+
+                let _ = respond_to.send(());
             }
-            Command::SetServerEncryptionModifier(value) => {
-                self.server_encryption_modifier = Some(value)
+            Command::SetClientEncryptionModifier {
+                respond_to,
+                modifier,
+            } => {
+                self.client_encryption_modifier = Some(modifier);
+                let _ = respond_to.send(());
+            }
+            Command::SetServerEncryptionModifier {
+                respond_to,
+                modifier,
+            } => {
+                self.server_encryption_modifier = Some(modifier);
+                let _ = respond_to.send(());
             }
         }
 

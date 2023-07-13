@@ -8,7 +8,9 @@ pub async fn request(player: PlayerHandle, data: Bytes) -> Bytes {
 
     reader.get_int(); // player id
 
-    player.set_client_encryption_modifier(reader.get_char() as EOShort);
+    let modifier = reader.get_char() as EOShort;
+
+    player.set_client_encryption_modifier(modifier).await;
 
     data
 }

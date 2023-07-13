@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use eo::{
-    data::{Serializeable, StreamReader},
+    data::{EOInt, Serializeable, StreamReader},
     protocol::server::init::{Init, InitData},
 };
 
@@ -15,10 +15,13 @@ pub async fn init(player: PlayerHandle, data: Bytes) -> Bytes {
     info!("Server init result: {:?}", result);
 
     if let InitData::Ok(data) = result.data {
-        player.set_id(data.player_id);
-        player.set_initial_sequence(data.seq_bytes);
-        player.set_encryption_keys(data.server_encryption_key, data.client_encryption_key);
+        player.set_id(data.player_id).await;
+        player.set_initial_sequence(data.seq_bytes).await;
+        player
+            .set_encryption_keys(data.server_encryption_key, data.client_encryption_key)
+            .await;
         player.set_state(PlayerState::Initialized);
+        player.increment_extra_param(data.unk1 as EOInt).await;
     }
 
     data

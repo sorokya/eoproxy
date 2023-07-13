@@ -28,9 +28,11 @@ pub async fn handle_server_packet(
         data = play::confirm(player.clone(), data).await;
     }
 
-    player.send_to_client(action, family, data);
+    if data.len() > 0 {
+        player.send_to_client(action, family, data).await;
+    }
 
-    player.set_busy(false);
+    player.set_handling_server_packet(false).await;
 
     Ok(())
 }

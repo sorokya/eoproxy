@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use eo::{
-    data::{EOByte, EOChar, EOShort, EOThree},
+    data::{EOByte, EOChar, EOInt, EOShort, EOThree},
     protocol::{PacketAction, PacketFamily},
 };
 use tokio::{
@@ -36,46 +36,89 @@ impl PlayerHandle {
         let _ = self.tx.send(Command::Close(reason));
     }
 
-    pub fn send_to_client(&self, action: PacketAction, family: PacketFamily, buf: Bytes) {
-        let _ = self.tx.send(Command::SendToClient(action, family, buf));
+    pub async fn increment_extra_param(&self, amount: EOInt) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::IncrementExtraParam {
+            respond_to: tx,
+            amount,
+        });
+        rx.await.unwrap();
     }
 
-    pub fn send_to_server(&self, action: PacketAction, family: PacketFamily, buf: Bytes) {
-        let _ = self.tx.send(Command::SendToServer(action, family, buf));
+    pub async fn send_to_client(&self, action: PacketAction, family: PacketFamily, buf: Bytes) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::SendToClient(action, family, buf, tx));
+        rx.await.unwrap();
     }
 
-    pub fn set_busy(&self, busy: bool) {
-        let _ = self.tx.send(Command::SetBusy(busy));
+    pub async fn send_to_server(&self, action: PacketAction, family: PacketFamily, buf: Bytes) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::SendToServer(action, family, buf, tx));
+        rx.await.unwrap();
+    }
+
+    pub async fn set_handling_client_packet(&self, handling_client_packet: bool) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::SetHandlingClientPacket {
+            respond_to: tx,
+            handling_client_packet,
+        });
+        rx.await.unwrap();
+    }
+
+    pub async fn set_handling_server_packet(&self, handling_server_packet: bool) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::SetHandlingServerPacket {
+            respond_to: tx,
+            handling_server_packet,
+        });
+        rx.await.unwrap();
     }
 
     fn for_tx(tx: mpsc::UnboundedSender<Command>) -> Self {
         Self { tx }
     }
 
-    pub fn set_id(&self, player_id: EOShort) {
-        let _ = self.tx.send(Command::SetId(player_id));
+    pub async fn set_id(&self, player_id: EOShort) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::SetId {
+            respond_to: tx,
+            id: player_id,
+        });
+        rx.await.unwrap();
     }
 
-    pub fn set_initial_sequence(&self, seq_bytes: [EOByte; 2]) {
+    pub async fn set_initial_sequence(&self, seq_bytes: [EOByte; 2]) {
+        let (tx, rx) = oneshot::channel();
         let _ = self.tx.send(Command::SetInitialSequence {
+            respond_to: tx,
             s1: seq_bytes[0],
             s2: seq_bytes[1],
         });
+        rx.await.unwrap();
     }
 
-    pub fn set_encryption_keys(
+    pub async fn set_encryption_keys(
         &self,
         server_encryption_key: EOShort,
         client_encryption_key: EOShort,
     ) {
+        let (tx, rx) = oneshot::channel();
         let _ = self.tx.send(Command::SetEncryptionKeys {
+            respond_to: tx,
             server_encryption_key,
             client_encryption_key,
         });
+        rx.await.unwrap();
     }
 
-    pub fn remember_challenge(&self, challenge: EOThree) {
-        let _ = self.tx.send(Command::RememberChallenge(challenge));
+    pub async fn remember_challenge(&self, challenge: EOThree) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::RememberChallenge {
+            respond_to: tx,
+            challenge,
+        });
+        rx.await.unwrap();
     }
 
     pub fn set_state(&self, state: PlayerState) {
@@ -92,17 +135,34 @@ impl PlayerHandle {
         rx.await.unwrap();
     }
 
-    pub fn set_client_encryption_modifier(&self, value: EOShort) {
-        let _ = self.tx.send(Command::SetClientEncryptionModifier(value));
+    pub async fn set_client_encryption_modifier(&self, modifier: EOShort) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::SetClientEncryptionModifier {
+            respond_to: tx,
+            modifier,
+        });
+        rx.await.unwrap();
     }
 
-    pub fn set_server_encryption_modifier(&self, value: EOShort) {
-        let _ = self.tx.send(Command::SetServerEncryptionModifier(value));
+    pub async fn set_server_encryption_modifier(&self, modifier: EOShort) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::SetServerEncryptionModifier {
+            respond_to: tx,
+            modifier,
+        });
+        rx.await.unwrap();
     }
 }
 
 async fn run_player(mut player: Player, player_handle: PlayerHandle) {
     loop {
+        if player.handling_client_packet || player.handling_server_packet {
+            if let Some(command) = player.rx.recv().await {
+                player.handle_command(command).await;
+            }
+            continue;
+        }
+
         tokio::select! {
             result = player.client_bus.recv() => match result {
                 Some(Ok(packet)) => {
@@ -143,49 +203,21 @@ async fn run_player(mut player: Player, player_handle: PlayerHandle) {
               if !player.handle_command(command).await {
                   break;
               }
-          }
+            }
         }
 
-        if player.busy {
-            continue;
-        }
-
-        if let Some(packet) = player.client_queue.get_mut().pop_front() {
-            player.busy = true;
+        while let Some(packet) = player.client_queue.get_mut().pop_front() {
+            player.handling_client_packet = true;
             let _ = tokio::task::Builder::new()
                 .name("handle_client_packet")
                 .spawn(handle_client_packet(packet, player_handle.clone()));
         }
 
-        if let Some(packet) = player.server_queue.get_mut().pop_front() {
-            player.busy = true;
+        while let Some(packet) = player.server_queue.get_mut().pop_front() {
+            player.handling_server_packet = true;
             let _ = tokio::task::Builder::new()
                 .name("handle_server_packet")
                 .spawn(handle_server_packet(packet, player_handle.clone()));
-        }
-
-        if let Some(modifier) = player.client_encryption_modifier {
-            player
-                .client_bus
-                .packet_processor
-                .update_encryption_from_client(modifier);
-            player
-                .server_bus
-                .packet_processor
-                .update_encryption_from_client(modifier);
-            player.client_encryption_modifier = None;
-        }
-
-        if let Some(modifier) = player.server_encryption_modifier {
-            player
-                .client_bus
-                .packet_processor
-                .update_encryption_from_server(modifier);
-            player
-                .server_bus
-                .packet_processor
-                .update_encryption_from_server(modifier);
-            player.server_encryption_modifier = None;
         }
     }
 }

@@ -1,5 +1,8 @@
 use bytes::Bytes;
-use eo::protocol::{PacketAction, PacketFamily};
+use eo::{
+    data::decode_number,
+    protocol::{PacketAction, PacketFamily},
+};
 
 use super::{
     client::{init, play},
@@ -27,9 +30,11 @@ pub async fn handle_client_packet(
         data = play::request(player.clone(), data).await;
     }
 
-    player.send_to_server(action, family, data);
+    if data.len() > 0 {
+        player.send_to_server(action, family, data).await;
+    }
 
-    player.set_busy(false);
+    player.set_handling_client_packet(false).await;
 
     Ok(())
 }
