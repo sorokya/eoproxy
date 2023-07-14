@@ -45,16 +45,12 @@ impl PlayerHandle {
         rx.await.unwrap();
     }
 
-    pub async fn send_to_client(&self, action: PacketAction, family: PacketFamily, buf: Bytes) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::SendToClient(action, family, buf, tx));
-        rx.await.unwrap();
+    pub fn send_to_client(&self, action: PacketAction, family: PacketFamily, buf: Bytes) {
+        let _ = self.tx.send(Command::SendToClient(action, family, buf));
     }
 
-    pub async fn send_to_server(&self, action: PacketAction, family: PacketFamily, buf: Bytes) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::SendToServer(action, family, buf, tx));
-        rx.await.unwrap();
+    pub fn send_to_server(&self, action: PacketAction, family: PacketFamily, buf: Bytes) {
+        let _ = self.tx.send(Command::SendToServer(action, family, buf));
     }
 
     pub async fn set_handling_client_packet(&self, handling_client_packet: bool) {
@@ -73,6 +69,18 @@ impl PlayerHandle {
             handling_server_packet,
         });
         rx.await.unwrap();
+    }
+
+    pub async fn get_anti_warp(&self) -> bool {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::GetAntiWarp { respond_to: tx });
+        rx.await.unwrap()
+    }
+
+    pub async fn toggle_anti_warp(&self) -> String {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::ToggleAntiWarp { respond_to: tx });
+        rx.await.unwrap()
     }
 
     fn for_tx(tx: mpsc::UnboundedSender<Command>) -> Self {
@@ -149,6 +157,22 @@ impl PlayerHandle {
         let _ = self.tx.send(Command::SetServerEncryptionModifier {
             respond_to: tx,
             modifier,
+        });
+        rx.await.unwrap();
+    }
+
+    pub async fn warp_back(&self) -> String {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::WarpBack { respond_to: tx });
+        rx.await.unwrap()
+    }
+
+    pub async fn set_last_warp(&self, map_id: EOShort, session_id: EOShort) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::SetLastWarp {
+            respond_to: tx,
+            map_id,
+            session_id,
         });
         rx.await.unwrap();
     }

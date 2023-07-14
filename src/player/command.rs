@@ -18,8 +18,8 @@ pub enum Command {
         respond_to: oneshot::Sender<()>,
         challenge: EOThree,
     },
-    SendToClient(PacketAction, PacketFamily, Bytes, oneshot::Sender<()>),
-    SendToServer(PacketAction, PacketFamily, Bytes, oneshot::Sender<()>),
+    SendToClient(PacketAction, PacketFamily, Bytes),
+    SendToServer(PacketAction, PacketFamily, Bytes),
     SetHandlingClientPacket {
         respond_to: oneshot::Sender<()>,
         handling_client_packet: bool,
@@ -55,5 +55,19 @@ pub enum Command {
     SetServerEncryptionModifier {
         respond_to: oneshot::Sender<()>,
         modifier: EOShort,
+    },
+    SetLastWarp {
+        respond_to: oneshot::Sender<()>,
+        map_id: EOShort,
+        session_id: EOShort,
+    },
+    GetAntiWarp {
+        respond_to: oneshot::Sender<bool>,
+    },
+    ToggleAntiWarp {
+        respond_to: oneshot::Sender<String>,
+    },
+    WarpBack {
+        respond_to: oneshot::Sender<String>,
     },
 }

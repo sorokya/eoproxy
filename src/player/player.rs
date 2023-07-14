@@ -2,15 +2,21 @@ use std::{cell::RefCell, collections::VecDeque};
 
 use bytes::{BufMut, Bytes, BytesMut};
 use eo::{
-    data::{decode_number, EOInt, EOShort},
+    data::{decode_number, EOInt, EOShort, Serializeable, StreamBuilder},
     net::ClientSequencer,
-    protocol::{PacketAction, PacketFamily},
+    protocol::{client, PacketAction, PacketFamily},
 };
 use tokio::{net::TcpStream, sync::mpsc::UnboundedReceiver};
 
 use crate::{bus::Bus, character::Character, world::WorldHandle, SETTINGS};
 
 use super::{Command, PlayerState};
+
+#[derive(Debug)]
+pub struct Warp {
+    pub map_id: EOShort,
+    pub session_id: EOShort,
+}
 
 #[derive(Debug)]
 pub struct Player {
@@ -31,8 +37,11 @@ pub struct Player {
     pub session_id: Option<EOShort>,
     pub handling_client_packet: bool,
     pub handling_server_packet: bool,
-    pub stupid_delay: bool,
+    pub last_warp: Option<Warp>,
+    pub anti_warp: bool,
 }
+
+mod send_to_server;
 
 impl Player {
     pub async fn new(
@@ -65,7 +74,8 @@ impl Player {
             session_id: None,
             handling_client_packet: false,
             handling_server_packet: false,
-            stupid_delay: true,
+            last_warp: None,
+            anti_warp: false,
         })
     }
 
@@ -79,15 +89,23 @@ impl Player {
                 info!("player connection closed: {:?}", reason);
                 return false;
             }
-            Command::SendToClient(action, family, data, tx) => {
+            Command::SendToClient(action, family, data) => {
                 let string = String::from_utf8_lossy(&data);
-                debug!(
-                    "S->C ({:?}_{:?}): {:X?}\n{}",
-                    family,
-                    action,
-                    &data[..],
-                    string
-                );
+                let mut ignore = false;
+
+                if family == PacketFamily::System && action == PacketAction::Syn3 {
+                    ignore = true;
+                }
+
+                if !ignore {
+                    debug!(
+                        "S->C ({:?}_{:?}): {:X?}\n{}",
+                        family,
+                        action,
+                        &data[..],
+                        string
+                    );
+                }
 
                 let _ = self
                     .client_bus
@@ -104,43 +122,9 @@ impl Player {
                         .update_encryption_from_server(modifier);
                     self.server_encryption_modifier = None;
                 }
-
-                let _ = tx.send(());
             }
-            Command::SendToServer(action, family, data, tx) => {
-                let mut buf = BytesMut::with_capacity(data.len() + 1);
-                let string = String::from_utf8_lossy(&data);
-                if action != PacketAction::Init && family != PacketFamily::Init {
-                    let sequence_bytes = self.sequencer.get_sequence_bytes();
-                    buf.put_u8(sequence_bytes[0]);
-                }
-
-                debug!(
-                    "C->S ({:?}_{:?}): {:X?}\n{}",
-                    family,
-                    action,
-                    &data[..],
-                    string
-                );
-
-                buf.put(data);
-
-                let _ = self
-                    .server_bus
-                    .send(action.to_byte(), family.to_byte(), buf.freeze())
-                    .await;
-
-                if let Some(modifier) = self.client_encryption_modifier {
-                    self.client_bus
-                        .packet_processor
-                        .update_encryption_from_client(modifier);
-                    self.server_bus
-                        .packet_processor
-                        .update_encryption_from_client(modifier);
-                    self.client_encryption_modifier = None;
-                }
-
-                let _ = tx.send(());
+            Command::SendToServer(action, family, data) => {
+                self.send_to_server(action, family, data).await;
             }
             Command::SetHandlingClientPacket {
                 respond_to,
@@ -217,6 +201,42 @@ impl Player {
             } => {
                 self.server_encryption_modifier = Some(modifier);
                 let _ = respond_to.send(());
+            }
+            Command::SetLastWarp {
+                respond_to,
+                map_id,
+                session_id,
+            } => {
+                self.last_warp = Some(Warp { map_id, session_id });
+                let _ = respond_to.send(());
+            }
+            Command::WarpBack { respond_to } => match &self.last_warp {
+                Some(warp) => {
+                    let confirm = client::map::Confirm {
+                        map_id: warp.map_id,
+                        session_id: warp.session_id,
+                    };
+
+                    let mut builder = StreamBuilder::new();
+                    confirm.serialize(&mut builder);
+
+                    self.send_to_server(PacketAction::Confirm, PacketFamily::Map, builder.get())
+                        .await;
+                    let _ = respond_to.send("".to_string());
+                }
+                None => {
+                    let _ = respond_to.send("You have to walk through a warp first".to_string());
+                }
+            },
+            Command::GetAntiWarp { respond_to } => {
+                let _ = respond_to.send(self.anti_warp);
+            }
+            Command::ToggleAntiWarp { respond_to } => {
+                self.anti_warp = !self.anti_warp;
+                let _ = respond_to.send(match self.anti_warp {
+                    true => "Anti-warp enabled".to_string(),
+                    false => "Anti-warp disabled".to_string(),
+                });
             }
         }
 

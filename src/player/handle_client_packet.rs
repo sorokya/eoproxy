@@ -1,11 +1,8 @@
 use bytes::Bytes;
-use eo::{
-    data::decode_number,
-    protocol::{PacketAction, PacketFamily},
-};
+use eo::protocol::{PacketAction, PacketFamily};
 
 use super::{
-    client::{init, play},
+    client::{chat, init, login, play},
     PlayerHandle,
 };
 
@@ -30,8 +27,16 @@ pub async fn handle_client_packet(
         data = play::request(player.clone(), data).await;
     }
 
+    if action == PacketAction::Private && family == PacketFamily::Chat {
+        data = chat::private(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Request && family == PacketFamily::Login {
+        data = login::request(player.clone(), data).await;
+    }
+
     if data.len() > 0 {
-        player.send_to_server(action, family, data).await;
+        player.send_to_server(action, family, data);
     }
 
     player.set_handling_client_packet(false).await;

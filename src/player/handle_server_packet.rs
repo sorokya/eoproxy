@@ -4,7 +4,7 @@ use eo::protocol::{PacketAction, PacketFamily};
 use crate::player::server::init;
 
 use super::{
-    server::{play, security},
+    server::{login, map, play, security},
     PlayerHandle,
 };
 
@@ -28,8 +28,16 @@ pub async fn handle_server_packet(
         data = play::confirm(player.clone(), data).await;
     }
 
+    if action == PacketAction::Request && family == PacketFamily::Map {
+        data = map::request(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Confirm && family == PacketFamily::Login {
+        data = login::confirm(player.clone(), data).await;
+    }
+
     if data.len() > 0 {
-        player.send_to_client(action, family, data).await;
+        player.send_to_client(action, family, data);
     }
 
     player.set_handling_server_packet(false).await;
