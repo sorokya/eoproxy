@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use eo::{
     data::{Serializeable, StreamReader},
-    protocol::server::map::Request,
+    protocol::server::map::{Request, Update},
 };
 
 use crate::player::PlayerHandle;
@@ -22,6 +22,17 @@ pub async fn request(player: PlayerHandle, data: Bytes) -> Bytes {
     if anti_warp {
         return Bytes::new();
     }
+
+    data
+}
+
+pub async fn update(_player: PlayerHandle, data: Bytes) -> Bytes {
+    let reader = StreamReader::new(data.clone());
+
+    let mut update = Update::default();
+    update.deserialize(&reader);
+
+    debug!("{:?}", update);
 
     data
 }

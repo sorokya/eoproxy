@@ -1,8 +1,8 @@
 use std::{cell::RefCell, collections::VecDeque};
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::Bytes;
 use eo::{
-    data::{decode_number, EOInt, EOShort, Serializeable, StreamBuilder},
+    data::{EOInt, EOShort, Serializeable, StreamBuilder},
     net::ClientSequencer,
     protocol::{client, PacketAction, PacketFamily},
 };
@@ -39,8 +39,12 @@ pub struct Player {
     pub handling_server_packet: bool,
     pub last_warp: Option<Warp>,
     pub anti_warp: bool,
+    pub sleeping: bool,
 }
 
+mod fake_warp;
+mod return_from_fake_warp;
+mod send_to_client;
 mod send_to_server;
 
 impl Player {
@@ -76,6 +80,7 @@ impl Player {
             handling_server_packet: false,
             last_warp: None,
             anti_warp: false,
+            sleeping: false,
         })
     }
 
@@ -90,38 +95,7 @@ impl Player {
                 return false;
             }
             Command::SendToClient(action, family, data) => {
-                let string = String::from_utf8_lossy(&data);
-                let mut ignore = false;
-
-                if family == PacketFamily::System && action == PacketAction::Syn3 {
-                    ignore = true;
-                }
-
-                if !ignore {
-                    debug!(
-                        "S->C ({:?}_{:?}): {:X?}\n{}",
-                        family,
-                        action,
-                        &data[..],
-                        string
-                    );
-                }
-
-                let _ = self
-                    .client_bus
-                    .send(action.to_byte(), family.to_byte(), data)
-                    .await;
-
-                if let Some(modifier) = self.server_encryption_modifier {
-                    debug!("Updating encryption from server!");
-                    self.client_bus
-                        .packet_processor
-                        .update_encryption_from_server(modifier);
-                    self.server_bus
-                        .packet_processor
-                        .update_encryption_from_server(modifier);
-                    self.server_encryption_modifier = None;
-                }
+                self.send_to_client(action, family, data).await;
             }
             Command::SendToServer(action, family, data) => {
                 self.send_to_server(action, family, data).await;
@@ -238,6 +212,35 @@ impl Player {
                     false => "Anti-warp disabled".to_string(),
                 });
             }
+            Command::GetCharacter(respond_to) => match &self.character {
+                Some(character) => {
+                    let _ = respond_to.send(character.to_owned());
+                }
+                None => panic!("Character not set!"),
+            },
+            Command::SetCharacter(character) => self.character = Some(character),
+            Command::GetId(respond_to) => {
+                let _ = respond_to.send(self.id);
+            }
+            Command::GetSleeping(respond_to) => {
+                let _ = respond_to.send(self.sleeping);
+            }
+            Command::Sleep(respond_to) => {
+                self.sleeping = true;
+                let _ = respond_to.send(());
+            }
+            Command::Wake(respond_to) => {
+                self.sleeping = false;
+                self.send_to_server(
+                    PacketAction::Request,
+                    PacketFamily::Refresh,
+                    Bytes::from(vec![0xFF]),
+                )
+                .await;
+                let _ = respond_to.send(());
+            }
+            Command::FakeWarp { map_id, respond_to } => self.fake_warp(map_id, respond_to).await,
+            Command::ReturnFromFakeWap(respond_to) => self.return_from_fake_warp(respond_to).await,
         }
 
         true

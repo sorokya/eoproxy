@@ -8,7 +8,7 @@ use tokio::{
     sync::{mpsc, oneshot},
 };
 
-use crate::world::WorldHandle;
+use crate::{character::Character, world::WorldHandle};
 
 use super::{handle_client_packet, handle_server_packet, Command, Player, PlayerState};
 
@@ -85,6 +85,22 @@ impl PlayerHandle {
 
     fn for_tx(tx: mpsc::UnboundedSender<Command>) -> Self {
         Self { tx }
+    }
+
+    pub async fn get_character(&self) -> Character {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::GetCharacter(tx));
+        rx.await.unwrap()
+    }
+
+    pub fn set_character(&self, character: Character) {
+        let _ = self.tx.send(Command::SetCharacter(character));
+    }
+
+    pub async fn get_id(&self) -> EOShort {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::GetId(tx));
+        rx.await.unwrap()
     }
 
     pub async fn set_id(&self, player_id: EOShort) {
@@ -174,6 +190,39 @@ impl PlayerHandle {
             map_id,
             session_id,
         });
+        rx.await.unwrap();
+    }
+
+    pub async fn fake_warp(&self, map_id: EOShort) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::FakeWarp {
+            respond_to: tx,
+            map_id,
+        });
+        rx.await.unwrap();
+    }
+
+    pub async fn return_from_fake_warp(&self) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::ReturnFromFakeWap(tx));
+        rx.await.unwrap();
+    }
+
+    pub async fn get_sleeping(&self) -> bool {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::GetSleeping(tx));
+        rx.await.unwrap()
+    }
+
+    pub async fn sleep(&self) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::Sleep(tx));
+        rx.await.unwrap();
+    }
+
+    pub async fn wake(&self) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::Wake(tx));
         rx.await.unwrap();
     }
 }

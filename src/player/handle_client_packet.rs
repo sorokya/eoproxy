@@ -2,7 +2,7 @@ use bytes::Bytes;
 use eo::protocol::{PacketAction, PacketFamily};
 
 use super::{
-    client::{chat, init, login, play},
+    client::{chat, init, login, play, r#move},
     PlayerHandle,
 };
 
@@ -35,7 +35,15 @@ pub async fn handle_client_packet(
         data = login::request(player.clone(), data).await;
     }
 
-    if data.len() > 0 {
+    if action == PacketAction::Cast && family == PacketFamily::Move {
+        data = r#move::cast(player.clone(), data).await;
+    }
+
+    let is_ping = (family == PacketFamily::System && action == PacketAction::Syn2)
+        || (family == PacketFamily::Security && action == PacketAction::Syn1);
+    let is_sleeping = player.get_sleeping().await;
+
+    if data.len() > 0 && (!is_sleeping || is_ping) {
         player.send_to_server(action, family, data);
     }
 

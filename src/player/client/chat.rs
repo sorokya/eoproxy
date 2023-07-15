@@ -1,7 +1,10 @@
 use bytes::Bytes;
 use eo::{
-    data::{decode_number, Serializeable, StreamBuilder, StreamReader},
-    protocol::{client, server, PacketAction, PacketFamily},
+    data::{decode_number, encode_number, Serializeable, StreamBuilder, StreamReader},
+    protocol::{
+        client, server, CharacterMapInfo, Coords, Direction, PacketAction, PacketFamily,
+        PaperdollBahws, WarpAnimation, WarpType,
+    },
 };
 
 use crate::player::PlayerHandle;
@@ -35,6 +38,36 @@ pub async fn private(player: PlayerHandle, data: Bytes) -> Bytes {
                         Err(err) => format!("Error decoding hex: {}", err),
                     }
                 }
+            }
+            "encode" => {
+                if args.len() < 2 {
+                    "Please enter a number to encode".to_string()
+                } else {
+                    if let Ok(number) = u32::from_str_radix(args[1], 10) {
+                        format!("{:X?}", encode_number(number))
+                    } else {
+                        format!("Invalid number: {}", args[1])
+                    }
+                }
+            }
+            "warp" => {
+                if args.len() < 2 {
+                    "Please enter a map id".to_string()
+                } else {
+                    if let Ok(map_id) = u16::from_str_radix(args[1], 10) {
+                        player.fake_warp(map_id).await;
+                        format!(
+                            "Warping to map {}! Remember to use the return command to come back!",
+                            map_id
+                        )
+                    } else {
+                        format!("Invalid map id: {}", args[1])
+                    }
+                }
+            }
+            "return" => {
+                player.return_from_fake_warp().await;
+                "Welcome back!".to_string()
             }
             _ => format!("Unrecognized command: {}", args[0]),
         };

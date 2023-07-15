@@ -18,7 +18,10 @@ impl Player {
 
         let mut ignore = false;
 
-        if family == PacketFamily::System && action == PacketAction::Syn2 {
+        let is_ping = (family == PacketFamily::System && action == PacketAction::Syn2)
+            || (family == PacketFamily::Security && action == PacketAction::Syn1);
+
+        if is_ping {
             ignore = true;
         }
 

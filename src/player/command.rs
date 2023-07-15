@@ -5,6 +5,8 @@ use eo::{
 };
 use tokio::sync::oneshot;
 
+use crate::character::Character;
+
 use super::PlayerState;
 
 #[derive(Debug)]
@@ -28,6 +30,9 @@ pub enum Command {
         respond_to: oneshot::Sender<()>,
         handling_server_packet: bool,
     },
+    GetCharacter(oneshot::Sender<Character>),
+    SetCharacter(Character),
+    GetId(oneshot::Sender<EOShort>),
     SetId {
         respond_to: oneshot::Sender<()>,
         id: EOShort,
@@ -61,6 +66,14 @@ pub enum Command {
         map_id: EOShort,
         session_id: EOShort,
     },
+    GetSleeping(oneshot::Sender<bool>),
+    Sleep(oneshot::Sender<()>),
+    Wake(oneshot::Sender<()>),
+    FakeWarp {
+        respond_to: oneshot::Sender<()>,
+        map_id: EOShort,
+    },
+    ReturnFromFakeWap(oneshot::Sender<()>),
     GetAntiWarp {
         respond_to: oneshot::Sender<bool>,
     },

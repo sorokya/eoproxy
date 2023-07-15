@@ -24,6 +24,10 @@ pub async fn handle_server_packet(
         data = security::set(player.clone(), data).await;
     }
 
+    if action == PacketAction::Result && family == PacketFamily::Play {
+        data = play::result(player.clone(), data).await;
+    }
+
     if action == PacketAction::Confirm && family == PacketFamily::Play {
         data = play::confirm(player.clone(), data).await;
     }
@@ -32,11 +36,19 @@ pub async fn handle_server_packet(
         data = map::request(player.clone(), data).await;
     }
 
+    if action == PacketAction::Update && family == PacketFamily::Map {
+        data = map::update(player.clone(), data).await;
+    }
+
     if action == PacketAction::Confirm && family == PacketFamily::Login {
         data = login::confirm(player.clone(), data).await;
     }
 
-    if data.len() > 0 {
+    let is_ping = (family == PacketFamily::System && action == PacketAction::Syn3)
+        || (family == PacketFamily::Security && action == PacketAction::Set);
+    let is_sleeping = player.get_sleeping().await;
+
+    if data.len() > 0 && (!is_sleeping || is_ping) {
         player.send_to_client(action, family, data);
     }
 
