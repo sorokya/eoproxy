@@ -9,7 +9,12 @@ use tokio::sync::oneshot;
 
 use super::Player;
 impl Player {
-    pub async fn fake_warp(&mut self, map_id: EOShort, respond_to: oneshot::Sender<()>) {
+    pub async fn fake_warp(
+        &mut self,
+        map_id: EOShort,
+        coords: Coords,
+        respond_to: oneshot::Sender<()>,
+    ) {
         let character = self.character.as_ref().unwrap();
         let update = server::map::Update {
             warp_type: WarpType::MapSwitch,
@@ -23,14 +28,14 @@ impl Player {
                 characters: vec![CharacterMapInfo {
                     name: character.name.to_owned(),
                     id: self.id,
-                    coords: Coords { x: 0, y: 0 },
+                    coords,
                     unk1: 0,
                     unk2: 0,
                     unk3: 0,
-                    direction: Direction::Down,
+                    direction_sitting_hidden: character.get_direction_sitting_hidden(),
                     level: character.level,
-                    gender: character.gender,
-                    skin: character.skin,
+                    unk4: 0,
+                    gender_skin: character.get_gender_skin(),
                     hairstyle: character.hair_style,
                     haircolor: character.hair_color,
                     hp: character.hp,
@@ -39,14 +44,14 @@ impl Player {
                     max_mp: character.max_mp,
                     guild_tag: character.guild_tag.to_owned(),
                     paperdoll: PaperdollBahws {
-                        boots: 0,
-                        armor: 0,
-                        hat: 0,
-                        weapon: 0,
-                        shield: 0,
-                        buddy_shoulder: 0,
-                        buddy_ground: 0,
-                        unk1: 0,
+                        boots: character.paperdoll.boots.id,
+                        armor: character.paperdoll.armor.id,
+                        hat: character.paperdoll.hat.id,
+                        weapon: character.paperdoll.weapon.id,
+                        shield: character.paperdoll.shield.id,
+                        buddy_shoulder: character.paperdoll.buddy[0].id,
+                        buddy_ground: character.paperdoll.buddy[1].id,
+                        unk1: character.paperdoll.torch.id,
                     },
                 }],
                 ..Default::default()

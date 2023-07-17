@@ -1,10 +1,13 @@
-const VERSION: &str = "4.0.1";
+const VERSION: &str = "1.0";
 
 #[macro_use]
 extern crate log;
 
 #[macro_use]
 extern crate serde_derive;
+
+use bytes::Bytes;
+use eo::protocol::{PacketAction, PacketFamily};
 
 use lazy_static::lazy_static;
 
@@ -23,6 +26,21 @@ lazy_static! {
     static ref SETTINGS: Settings = Settings::new().expect("Failed to load settings!");
 }
 
+#[derive(Debug)]
+pub struct PacketLogEntry {
+    pub action: PacketAction,
+    pub family: PacketFamily,
+    pub data: Bytes,
+    pub timestamp: chrono::DateTime<chrono::Local>,
+    pub direction: PacketDirection,
+}
+
+#[derive(Debug)]
+pub enum PacketDirection {
+    ClientToServer,
+    ServerToClient,
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "console")]
@@ -31,6 +49,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::var("RUST_LOG").is_err() {
         std::env::set_var("RUST_LOG", "info");
     }
+
     pretty_env_logger::init();
     println!(
         "'||''''|   ..|''||   '||''|.
@@ -40,8 +59,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 .||.....|  ''|...|'  .||.     .||.     '|..|' .|  ||.    '|
                                                        .. |
                                                         ''      \nThe rusty endless online proxy: v{}\n",
-        VERSION
-    );
+            VERSION
+        );
 
     let tcp_listener =
         TcpListener::bind(format!("{}:{}", SETTINGS.proxy.host, SETTINGS.proxy.port))

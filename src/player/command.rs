@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use eo::{
     data::{EOByte, EOChar, EOInt, EOShort, EOThree},
-    protocol::{PacketAction, PacketFamily},
+    protocol::{Coords, NearbyInfo, PacketAction, PacketFamily},
 };
 use tokio::sync::oneshot;
 
@@ -72,6 +72,7 @@ pub enum Command {
     FakeWarp {
         respond_to: oneshot::Sender<()>,
         map_id: EOShort,
+        coords: Coords,
     },
     ReturnFromFakeWap(oneshot::Sender<()>),
     GetAntiWarp {
@@ -82,5 +83,9 @@ pub enum Command {
     },
     WarpBack {
         respond_to: oneshot::Sender<String>,
+    },
+    UpdateNearbyInfo {
+        respond_to: oneshot::Sender<()>,
+        nearby: NearbyInfo,
     },
 }

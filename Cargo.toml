@@ -11,6 +11,7 @@ features = ["use_serde", "generate_protocol"]
 
 [dependencies]
 bytes = "1.0"
+ansi_term = "0.12"
 config = { version = "0.12", features = ["toml", "ron"] }
 chrono = "0.4"
 rand = "0.8"

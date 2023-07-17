@@ -8,7 +8,6 @@ use crate::player::PlayerHandle;
 
 use super::Command;
 
-#[derive(Debug)]
 pub struct World {
     pub players: HashMap<EOShort, PlayerHandle>,
     pub rx: UnboundedReceiver<Command>,
@@ -29,7 +28,7 @@ impl World {
                 player_id,
                 player,
             } => {
-                self.players.insert(player_id, player);
+                self.players.insert(player_id, player.clone());
                 let _ = respond_to.send(());
             }
             Command::DropPlayer {

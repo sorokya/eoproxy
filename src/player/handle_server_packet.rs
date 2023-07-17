@@ -4,7 +4,7 @@ use eo::protocol::{PacketAction, PacketFamily};
 use crate::player::server::init;
 
 use super::{
-    server::{login, map, play, security},
+    server::{login, map, paperdoll, play, refresh, security},
     PlayerHandle,
 };
 
@@ -42,6 +42,14 @@ pub async fn handle_server_packet(
 
     if action == PacketAction::Confirm && family == PacketFamily::Login {
         data = login::confirm(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Result && family == PacketFamily::Refresh {
+        data = refresh::result(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Result && family == PacketFamily::Paperdoll {
+        data = paperdoll::result(player.clone(), data).await;
     }
 
     let is_ping = (family == PacketFamily::System && action == PacketAction::Syn3)

@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use eo::{
     data::{EOByte, EOChar, EOInt, EOShort, EOThree},
-    protocol::{PacketAction, PacketFamily},
+    protocol::{Coords, NearbyInfo, PacketAction, PacketFamily},
 };
 use tokio::{
     net::TcpStream,
@@ -193,11 +193,12 @@ impl PlayerHandle {
         rx.await.unwrap();
     }
 
-    pub async fn fake_warp(&self, map_id: EOShort) {
+    pub async fn fake_warp(&self, map_id: EOShort, coords: Coords) {
         let (tx, rx) = oneshot::channel();
         let _ = self.tx.send(Command::FakeWarp {
             respond_to: tx,
             map_id,
+            coords,
         });
         rx.await.unwrap();
     }
@@ -223,6 +224,15 @@ impl PlayerHandle {
     pub async fn wake(&self) {
         let (tx, rx) = oneshot::channel();
         let _ = self.tx.send(Command::Wake(tx));
+        rx.await.unwrap();
+    }
+
+    pub async fn update_nearby_info(&self, nearby: NearbyInfo) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::UpdateNearbyInfo {
+            respond_to: tx,
+            nearby,
+        });
         rx.await.unwrap();
     }
 }

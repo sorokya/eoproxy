@@ -55,7 +55,22 @@ pub async fn private(player: PlayerHandle, data: Bytes) -> Bytes {
                     "Please enter a map id".to_string()
                 } else {
                     if let Ok(map_id) = u16::from_str_radix(args[1], 10) {
-                        player.fake_warp(map_id).await;
+                        let coords: Result<Vec<u8>, _> = args
+                            .iter()
+                            .skip(2)
+                            .take(2)
+                            .map(|arg| u8::from_str_radix(arg, 10))
+                            .collect();
+
+                        let coords = match coords {
+                            Ok(coords) => Coords {
+                                x: coords[0],
+                                y: coords[1],
+                            },
+                            Err(err) => Coords::default(),
+                        };
+
+                        player.fake_warp(map_id, coords).await;
                         format!(
                             "Warping to map {}! Remember to use the return command to come back!",
                             map_id

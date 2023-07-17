@@ -1,5 +1,8 @@
 use bytes::{BufMut, Bytes, BytesMut};
+use chrono::Local;
 use eo::protocol::{PacketAction, PacketFamily};
+
+use crate::utils::pretty_print_packet;
 
 use super::Player;
 impl Player {
@@ -10,7 +13,6 @@ impl Player {
         data: Bytes,
     ) {
         let mut buf = BytesMut::with_capacity(data.len() + 1);
-        let string = String::from_utf8_lossy(&data);
         if action != PacketAction::Init && family != PacketFamily::Init {
             let sequence_bytes = self.sequencer.get_sequence_bytes();
             buf.put_u8(sequence_bytes[0]);
@@ -26,13 +28,14 @@ impl Player {
         }
 
         if !ignore {
-            debug!(
-                "C->S ({:?}_{:?}): {:X?}\n{}",
+            let now = Local::now();
+            println!(
+                "{} [C->S] {:?}_{:?}",
+                now.format("%H:%M:%S.%3f"),
                 family,
-                action,
-                &data[..],
-                string
+                action
             );
+            pretty_print_packet(&data);
         }
 
         buf.put(data);

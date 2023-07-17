@@ -4,7 +4,7 @@ use bytes::Bytes;
 use eo::{
     data::{EOInt, EOShort, Serializeable, StreamBuilder},
     net::ClientSequencer,
-    protocol::{client, PacketAction, PacketFamily},
+    protocol::{client, NearbyInfo, PacketAction, PacketFamily},
 };
 use tokio::{net::TcpStream, sync::mpsc::UnboundedReceiver};
 
@@ -18,7 +18,6 @@ pub struct Warp {
     pub session_id: EOShort,
 }
 
-#[derive(Debug)]
 pub struct Player {
     pub id: EOShort,
     pub ip: String,
@@ -40,6 +39,7 @@ pub struct Player {
     pub last_warp: Option<Warp>,
     pub anti_warp: bool,
     pub sleeping: bool,
+    pub nearby: NearbyInfo,
 }
 
 mod fake_warp;
@@ -81,6 +81,7 @@ impl Player {
             last_warp: None,
             anti_warp: false,
             sleeping: false,
+            nearby: NearbyInfo::default(),
         })
     }
 
@@ -239,8 +240,16 @@ impl Player {
                 .await;
                 let _ = respond_to.send(());
             }
-            Command::FakeWarp { map_id, respond_to } => self.fake_warp(map_id, respond_to).await,
+            Command::FakeWarp {
+                map_id,
+                coords,
+                respond_to,
+            } => self.fake_warp(map_id, coords, respond_to).await,
             Command::ReturnFromFakeWap(respond_to) => self.return_from_fake_warp(respond_to).await,
+            Command::UpdateNearbyInfo { respond_to, nearby } => {
+                self.nearby = nearby;
+                let _ = respond_to.send(());
+            }
         }
 
         true

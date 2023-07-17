@@ -1,5 +1,8 @@
 use bytes::Bytes;
+use chrono::Local;
 use eo::protocol::{PacketAction, PacketFamily};
+
+use crate::utils::pretty_print_packet;
 
 use super::Player;
 impl Player {
@@ -9,7 +12,6 @@ impl Player {
         family: PacketFamily,
         data: Bytes,
     ) {
-        let string = String::from_utf8_lossy(&data);
         let mut ignore = false;
         let is_ping = (family == PacketFamily::System && action == PacketAction::Syn3)
             || (family == PacketFamily::Security && action == PacketAction::Set);
@@ -18,14 +20,15 @@ impl Player {
             ignore = true;
         }
 
-        if !ignore {
-            debug!(
-                "S->C ({:?}_{:?}): {:X?}\n{}",
+        if !ignore && data.len() < 1000 {
+            let now = Local::now();
+            println!(
+                "{} [S->C] {:?}_{:?}",
+                now.format("%H:%M:%S.%3f"),
                 family,
-                action,
-                &data[..],
-                string
+                action
             );
+            pretty_print_packet(&data);
         }
 
         let _ = self

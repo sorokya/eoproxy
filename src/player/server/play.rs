@@ -17,22 +17,16 @@ pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
 
     debug!("{:?}", confirm);
 
+    let player_id = player.get_id().await;
     let mut character = player.get_character().await;
-    if let Some(player_character) = confirm
-        .nearby
-        .characters
-        .iter()
-        .find(|c| c.id as EOInt == character.id)
-    {
-        character.gender = player_character.gender;
-        character.skin = player_character.skin;
+    if let Some(player_character) = confirm.nearby.characters.iter().find(|c| c.id == player_id) {
         character.hair_style = player_character.hairstyle;
         character.hair_color = player_character.haircolor;
+        character.set_direction_sitting_hidden(player_character.direction_sitting_hidden);
+        character.set_gender_skin(player_character.gender_skin);
     }
 
-    character.paperdoll.weapon = confirm.paperdoll.weapon;
-    character.paperdoll.shield = confirm.paperdoll.shield;
-    character.paperdoll.armor = confirm.paperdoll.armor;
+    character.paperdoll = confirm.paperdoll.clone();
 
     // TODO rest of paperdoll
 
@@ -42,7 +36,9 @@ pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
         .set_server_encryption_modifier(confirm.server_encryption_modifier as EOShort)
         .await;
 
-    data
+    let mut builder = StreamBuilder::new();
+    confirm.serialize(&mut builder);
+    builder.get()
 }
 
 pub async fn result(player: PlayerHandle, data: Bytes) -> Bytes {

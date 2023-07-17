@@ -1,3 +1,5 @@
+use std::cmp;
+
 use bytes::{BufMut, Bytes, BytesMut};
 use chrono::{DateTime, Local};
 use eo::{
@@ -6,7 +8,6 @@ use eo::{
 };
 use tokio::net::TcpStream;
 
-const PACKET_HEADER_SIZE: usize = 2;
 const PACKET_LENGTH_SIZE: usize = 2;
 
 #[derive(Debug)]
@@ -31,39 +32,6 @@ impl Bus {
             amount_read: 0,
             buf: None,
         }
-    }
-
-    pub async fn send_raw(&mut self, data: Bytes) -> std::io::Result<()> {
-        let packet_size = data.len();
-
-        self.timestamp = Local::now();
-        trace!(
-            "{} Send: [{}] {:?}",
-            self.name,
-            self.timestamp.format("%M:%S.%f"),
-            &data[..]
-        );
-
-        let length_bytes = encode_number(packet_size as u32);
-        let mut buf = BytesMut::with_capacity(2 + packet_size);
-        buf.put_slice(length_bytes[0..2].as_ref());
-        buf.put(data);
-
-        match self.socket.try_write(&buf) {
-            Ok(num_of_bytes_written) => {
-                if num_of_bytes_written != packet_size + PACKET_LENGTH_SIZE {
-                    error!(
-                        "Written bytes ({}) doesn't match packet size ({})",
-                        num_of_bytes_written, packet_size
-                    );
-                }
-            }
-            _ => {
-                error!("Error writing to socket");
-            }
-        }
-
-        Ok(())
     }
 
     pub async fn send(
@@ -141,13 +109,15 @@ impl Bus {
                                 &data_buf[..]
                             );
 
-                            self.packet_processor.decode(
-                                match self.name.as_str() {
-                                    "Server" => PacketSource::Server,
-                                    _ => PacketSource::Client,
-                                },
-                                &mut data_buf,
-                            );
+                            if data_buf[0] != 0xFF && data_buf[1] != 0xFF {
+                                self.packet_processor.decode(
+                                    match self.name.as_str() {
+                                        "Server" => PacketSource::Server,
+                                        _ => PacketSource::Client,
+                                    },
+                                    &mut data_buf,
+                                );
+                            }
 
                             self.timestamp = Local::now();
                             trace!(
@@ -195,28 +165,30 @@ impl Bus {
 
         self.socket.readable().await.unwrap();
         if let Some(buf) = self.buf.as_mut() {
-            let mut recv_buf = vec![0; length - self.amount_read];
+            while self.amount_read < length {
+                let mut recv_buf = vec![0; cmp::min(length - self.amount_read, 1024)];
 
-            match self.socket.try_read(&mut recv_buf) {
-                Ok(0) => {
-                    return Some(Err(std::io::Error::new(
-                        std::io::ErrorKind::BrokenPipe,
-                        "Connection closed",
-                    )));
-                }
-                Ok(bytes_read) => {
-                    buf.splice(self.amount_read..self.amount_read + bytes_read, recv_buf);
-
-                    self.amount_read += bytes_read;
-
-                    if self.amount_read == length {
-                        self.amount_read = 0;
-                        self.packet_length = 0;
-                        return Some(Ok(()));
+                match self.socket.try_read(&mut recv_buf) {
+                    Ok(0) => {
+                        return Some(Err(std::io::Error::new(
+                            std::io::ErrorKind::BrokenPipe,
+                            "Connection closed",
+                        )));
                     }
-                }
-                Err(_) => {
-                    return None;
+                    Ok(bytes_read) => {
+                        buf.splice(self.amount_read..self.amount_read + bytes_read, recv_buf);
+
+                        self.amount_read += bytes_read;
+
+                        if self.amount_read == length {
+                            self.amount_read = 0;
+                            self.packet_length = 0;
+                            return Some(Ok(()));
+                        }
+                    }
+                    Err(_) => {
+                        return None;
+                    }
                 }
             }
         }
