@@ -4,7 +4,7 @@ use tokio::sync::{
     oneshot,
 };
 
-use crate::player::PlayerHandle;
+use crate::{player::PlayerHandle, ws::WSHandle};
 
 use super::{Command, World};
 
@@ -54,6 +54,12 @@ impl WorldHandle {
             old_id,
             new_id,
         });
+        rx.await.unwrap();
+    }
+
+    pub async fn add_websocket(&mut self, ws: WSHandle) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::AddWebSocket { respond_to: tx, ws });
         rx.await.unwrap();
     }
 }

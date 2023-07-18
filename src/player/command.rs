@@ -5,12 +5,22 @@ use eo::{
 };
 use tokio::sync::oneshot;
 
-use crate::character::Character;
+use crate::{
+    character::Character,
+    ws::{Message, WSHandle},
+};
 
 use super::PlayerState;
 
 #[derive(Debug)]
 pub enum Command {
+    AddWebSocket {
+        respond_to: oneshot::Sender<()>,
+        ws: WSHandle,
+    },
+    SendMessageToWebSockets {
+        message: Message,
+    },
     Close(String),
     IncrementExtraParam {
         respond_to: oneshot::Sender<()>,

@@ -4,7 +4,10 @@ use eo::{
     protocol::server::init::{Init, InitData},
 };
 
-use crate::player::{PlayerHandle, PlayerState};
+use crate::{
+    player::{PlayerHandle, PlayerState},
+    ws::Message,
+};
 
 pub async fn init(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
@@ -16,6 +19,7 @@ pub async fn init(player: PlayerHandle, data: Bytes) -> Bytes {
 
     if let InitData::Ok(data) = result.data {
         player.set_id(data.player_id).await;
+        player.send_message_to_web_sockets(Message::SetPlayerId { id: data.player_id });
         player.set_initial_sequence(data.seq_bytes).await;
         player
             .set_encryption_keys(data.server_encryption_key, data.client_encryption_key)

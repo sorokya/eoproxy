@@ -8,7 +8,7 @@ use eo::{
 };
 use tokio::{net::TcpStream, sync::mpsc::UnboundedReceiver};
 
-use crate::{bus::Bus, character::Character, world::WorldHandle, SETTINGS};
+use crate::{bus::Bus, character::Character, world::WorldHandle, ws::WSHandle, SETTINGS};
 
 use super::{Command, PlayerState};
 
@@ -40,6 +40,7 @@ pub struct Player {
     pub anti_warp: bool,
     pub sleeping: bool,
     pub nearby: NearbyInfo,
+    pub web_sockets: Vec<WSHandle>,
 }
 
 mod fake_warp;
@@ -82,11 +83,21 @@ impl Player {
             anti_warp: false,
             sleeping: false,
             nearby: NearbyInfo::default(),
+            web_sockets: Vec::new(),
         })
     }
 
     pub async fn handle_command(&mut self, command: Command) -> bool {
         match command {
+            Command::AddWebSocket { respond_to, ws } => {
+                self.web_sockets.push(ws);
+                let _ = respond_to.send(());
+            }
+            Command::SendMessageToWebSockets { message } => {
+                for ws in &self.web_sockets {
+                    ws.send_message(message.clone());
+                }
+            }
             Command::Close(reason) => {
                 self.client_queue.borrow_mut().clear();
                 self.server_queue.borrow_mut().clear();

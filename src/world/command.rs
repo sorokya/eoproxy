@@ -1,7 +1,7 @@
 use eo::data::EOShort;
 use tokio::sync::oneshot;
 
-use crate::player::PlayerHandle;
+use crate::{player::PlayerHandle, ws::WSHandle};
 
 #[derive(Debug)]
 pub enum Command {
@@ -21,5 +21,9 @@ pub enum Command {
         respond_to: oneshot::Sender<()>,
         old_id: EOShort,
         new_id: EOShort,
+    },
+    AddWebSocket {
+        respond_to: oneshot::Sender<()>,
+        ws: WSHandle,
     },
 }

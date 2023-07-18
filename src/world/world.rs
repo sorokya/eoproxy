@@ -4,13 +4,14 @@ use eo::data::EOShort;
 use rand::Rng;
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::player::PlayerHandle;
+use crate::{player::PlayerHandle, ws::WSHandle};
 
 use super::Command;
 
 pub struct World {
     pub players: HashMap<EOShort, PlayerHandle>,
     pub rx: UnboundedReceiver<Command>,
+    pub web_sockets: Vec<WSHandle>,
 }
 
 impl World {
@@ -18,6 +19,7 @@ impl World {
         Self {
             players: HashMap::new(),
             rx,
+            web_sockets: Vec::new(),
         }
     }
 
@@ -28,6 +30,9 @@ impl World {
                 player_id,
                 player,
             } => {
+                for ws in &self.web_sockets {
+                    player.add_web_socket(ws.clone()).await;
+                }
                 self.players.insert(player_id, player.clone());
                 let _ = respond_to.send(());
             }
@@ -49,6 +54,13 @@ impl World {
             } => {
                 let player = self.players.remove(&old_id).unwrap();
                 self.players.insert(new_id, player);
+                let _ = respond_to.send(());
+            }
+            Command::AddWebSocket { respond_to, ws } => {
+                for player in self.players.values() {
+                    player.add_web_socket(ws.clone()).await;
+                }
+                self.web_sockets.push(ws);
                 let _ = respond_to.send(());
             }
         }

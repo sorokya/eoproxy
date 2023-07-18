@@ -13,9 +13,16 @@ pub struct Proxy {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct WsSettings {
+    pub host: String,
+    pub port: String,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct Settings {
     pub server: Server,
     pub proxy: Proxy,
+    pub ws: WsSettings,
 }
 
 impl Settings {

@@ -8,7 +8,11 @@ use tokio::{
     sync::{mpsc, oneshot},
 };
 
-use crate::{character::Character, world::WorldHandle};
+use crate::{
+    character::Character,
+    world::WorldHandle,
+    ws::{Message, WSHandle},
+};
 
 use super::{handle_client_packet, handle_server_packet, Command, Player, PlayerState};
 
@@ -30,6 +34,16 @@ impl PlayerHandle {
         let _ = tokio::spawn(run_player(player, PlayerHandle::for_tx(tx.clone())));
 
         Ok(Self { tx })
+    }
+
+    pub async fn add_web_socket(&self, ws: WSHandle) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::AddWebSocket { respond_to: tx, ws });
+        rx.await.unwrap();
+    }
+
+    pub fn send_message_to_web_sockets(&self, message: Message) {
+        let _ = self.tx.send(Command::SendMessageToWebSockets { message });
     }
 
     pub fn close(&self, reason: String) {

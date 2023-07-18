@@ -1,13 +1,13 @@
 use bytes::Bytes;
 use eo::{
-    data::{EOInt, EOShort, Serializeable, StreamBuilder, StreamReader},
+    data::{EOShort, Serializeable, StreamBuilder, StreamReader},
     protocol::{
         server::play::{Confirm, Result, ResultData},
         AdminLevel,
     },
 };
 
-use crate::player::PlayerHandle;
+use crate::{player::PlayerHandle, utils::nearby_to_ws_message};
 
 pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
@@ -19,6 +19,7 @@ pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
 
     let player_id = player.get_id().await;
     let mut character = player.get_character().await;
+    player.send_message_to_web_sockets(nearby_to_ws_message(&confirm.nearby));
     if let Some(player_character) = confirm.nearby.characters.iter().find(|c| c.id == player_id) {
         character.hair_style = player_character.hairstyle;
         character.hair_color = player_character.haircolor;

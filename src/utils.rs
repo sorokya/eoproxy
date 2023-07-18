@@ -1,6 +1,11 @@
 use ansi_term::Color;
 use bytes::Bytes;
-use eo::data::EOInt;
+use eo::{
+    data::EOInt,
+    protocol::{CharacterMapInfo, Direction, Gender, NearbyInfo, SitState, Skin},
+};
+
+use crate::ws::{Message, WSCharacter, WSGathering, WSItem, WSNPC};
 
 pub fn encrypt_string(str: &str, key: EOInt) -> String {
     let buf: Vec<u8> = str.as_bytes().to_vec();
@@ -84,4 +89,112 @@ pub fn pretty_print_packet(packet: &Bytes) {
         }
     }
     print!("\n\n");
+}
+
+pub fn character_map_info_to_ws(c: &CharacterMapInfo) -> WSCharacter {
+    let mut direction = Direction::default();
+    let mut sit_state = SitState::default();
+    let mut hidden = false;
+    let mut gender = Gender::default();
+    let mut skin = Skin::default();
+
+    {
+        let mut value = c.direction_sitting_hidden;
+        if value >= 40 {
+            hidden = true;
+            value -= 40;
+        }
+
+        if value >= 20 {
+            sit_state = SitState::Chair;
+            value -= 20;
+        }
+
+        if value >= 10 {
+            sit_state = SitState::Floor;
+            value -= 10;
+        }
+
+        direction = Direction::from_char(value).unwrap();
+    }
+
+    {
+        let mut value = c.gender_skin;
+        if value >= 124 {
+            gender = Gender::Male;
+            value -= 124;
+        }
+
+        skin = Skin::from_char(value).unwrap();
+    }
+
+    WSCharacter {
+        id: c.id,
+        name: c.name.to_owned(),
+        x: c.coords.x,
+        y: c.coords.y,
+        direction: direction.to_char(),
+        sit_state: sit_state.to_char(),
+        hidden,
+        level: c.level,
+        gender: gender.to_char(),
+        skin: skin.to_char(),
+        hairstyle: c.hairstyle,
+        haircolor: c.haircolor,
+        hp: c.hp,
+        max_hp: c.max_hp,
+        mp: c.mp,
+        max_mp: c.max_mp,
+        guild_tag: c.guild_tag.to_owned(),
+        boots: c.paperdoll.boots,
+        armor: c.paperdoll.armor,
+        hat: c.paperdoll.hat,
+        weapon: c.paperdoll.weapon,
+        shield: c.paperdoll.shield,
+    }
+}
+
+pub fn nearby_to_ws_message(nearby: &NearbyInfo) -> Message {
+    Message::SetNearbyInfo {
+        characters: nearby
+            .characters
+            .iter()
+            .map(|c| character_map_info_to_ws(c))
+            .collect(),
+        npcs: nearby
+            .npcs
+            .iter()
+            .map(|n| WSNPC {
+                index: n.index,
+                id: n.id,
+                x: n.coords.x,
+                y: n.coords.y,
+            })
+            .collect(),
+        items: nearby
+            .items
+            .iter()
+            .map(|i| WSItem {
+                index: i.index,
+                id: i.id,
+                power: i.power,
+                accuracy: i.accuracy,
+                dexterity: i.dexterity,
+                defense: i.defense,
+                vitality: i.vitality,
+                aura: i.aura,
+                amount: i.amount,
+                x: i.coords.x,
+                y: i.coords.y,
+            })
+            .collect(),
+        gathering: nearby
+            .resources
+            .iter()
+            .map(|r| WSGathering {
+                index: r.index,
+                amount: r.amount,
+            })
+            .collect(),
+    }
 }

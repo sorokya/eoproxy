@@ -19,8 +19,9 @@ use settings::Settings;
 use tokio::{net::TcpListener, signal};
 mod bus;
 mod utils;
+mod ws;
 
-use crate::{player::PlayerHandle, world::WorldHandle};
+use crate::{player::PlayerHandle, world::WorldHandle, ws::WSHandle};
 
 lazy_static! {
     static ref SETTINGS: Settings = Settings::new().expect("Failed to load settings!");
@@ -67,6 +68,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await
             .unwrap();
 
+    let ws_listener = TcpListener::bind(format!("{}:{}", SETTINGS.ws.host, SETTINGS.ws.port))
+        .await
+        .unwrap();
+
     info!(
         "listening at {}:{}",
         SETTINGS.proxy.host, SETTINGS.proxy.port
@@ -76,21 +81,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tokio::spawn(async move {
         loop {
-            let (socket, addr) = tcp_listener.accept().await.unwrap();
+            tokio::select! {
+                Ok((socket, addr)) = ws_listener.accept() => {
+                    info!("websocket connection accepted ({})", addr);
 
-            let player_id = world.get_random_player_id().await;
+                    let socket = match tokio_tungstenite::accept_async(socket).await {
+                        Ok(socket) => socket,
+                        Err(e) => {
+                            error!("Failed to accept ws connection: {}", e);
+                            continue;
+                        }
+                    };
 
-            info!("connection accepted ({})", addr);
+                    let ws = WSHandle::new(socket);
+                    world.add_websocket(ws).await;
+                }
+                Ok((socket, addr)) = tcp_listener.accept() => {
+                    let player_id = world.get_random_player_id().await;
 
-            let player = match PlayerHandle::new(player_id, socket, world.clone()).await {
-                Ok(player) => player,
-                Err(e) => {
-                    error!("Failed to start player handle: {}", e);
-                    continue;
+                    info!("connection accepted ({})", addr);
+
+                    let player = match PlayerHandle::new(player_id, socket, world.clone()).await {
+                        Ok(player) => player,
+                        Err(e) => {
+                            error!("Failed to start player handle: {}", e);
+                            continue;
+                        }
+                    };
+
+                    world.add_player(player_id, player).await;
                 }
             };
-
-            world.add_player(player_id, player).await;
         }
     });
 
