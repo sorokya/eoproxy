@@ -7,23 +7,87 @@
   </head>
 
   <body>
-    <fieldset>
-      <legend>Characters</legend>
-      <ul id="character-list"></ul>
-    </fieldset>
-    <fieldset>
-      <legend>NPCs</legend>
-      <ul id="npc-list"></ul>
-    </fieldset>
-    <fieldset>
-      <legend>Items</legend>
-      <ul id="item-list"></ul>
-    </fieldset>
-    <fieldset>
-      <legend>Gathering</legend>
-      <ul id="gathering-list"></ul>
-    </fieldset>
-
+    <div class="container">
+      <div class="list packets">
+        <div class="header">
+          <img alt="resources" src="/packets.png" />
+          <h3>Packets</h3>
+          <input type="text" id="packet-search" placeholder="filter" />
+          <label for="packet-auto-scroll" id="packet-auto-scroll-label">
+            <input type="checkbox" id="packet-auto-scroll" checked />
+            Auto scroll?
+          </label>
+          <button id="packet-clear">Clear</button>
+        </div>
+        <pre id="packet-log"></pre>
+      </div>
+      <div class="list characters">
+        <div class="header">
+          <img alt="characters" src="/characters.png" />
+          <h3>Characters</h3>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Name</th>
+              <th>Lvl</th>
+              <th>Position</th>
+            </tr>
+          </thead>
+          <tbody id="character-table"></tbody>
+        </table>
+      </div>
+      <div class="list npcs">
+        <div class="header">
+          <img alt="npcs" src="/npcs.png" />
+          <h3>NPCs</h3>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Name</th>
+              <th>Position</th>
+            </tr>
+          </thead>
+          <tbody id="npc-table"></tbody>
+        </table>
+      </div>
+      <div class="list items">
+        <div class="header">
+          <img alt="items" src="/items.png" />
+          <h3>Items</h3>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Name</th>
+              <th>Position</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody id="item-table"></tbody>
+        </table>
+      </div>
+      <div class="list resources">
+        <div class="header">
+          <img alt="resources" src="/resources.png" />
+          <h3>Gathering</h3>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Position</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody id="gathering-table"></tbody>
+        </table>
+      </div>
+    </div>
     <script type="module" src="/src/index.js"></script>
   </body>
 </html>

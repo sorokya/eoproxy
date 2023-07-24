@@ -4,7 +4,10 @@ use eo::protocol::{PacketAction, PacketFamily};
 use crate::player::server::init;
 
 use super::{
-    server::{login, map, paperdoll, play, refresh, security},
+    server::{
+        attack, gather, item, login, map, npc, npc_range, paperdoll, play, player, players, r#move,
+        range, refresh, security,
+    },
     PlayerHandle,
 };
 
@@ -50,6 +53,70 @@ pub async fn handle_server_packet(
 
     if action == PacketAction::Result && family == PacketFamily::Paperdoll {
         data = paperdoll::result(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Set && family == PacketFamily::Move {
+        data = r#move::set(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Update && family == PacketFamily::Npc {
+        data = npc::update(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Set && family == PacketFamily::Npc {
+        data = npc::set(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Result && family == PacketFamily::Range {
+        data = range::result(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Result && family == PacketFamily::Move {
+        data = r#move::result(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Update && family == PacketFamily::Players {
+        data = players::update(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Delete && family == PacketFamily::Player {
+        data = player::delete(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Hit && family == PacketFamily::Attack {
+        data = attack::hit(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Close && family == PacketFamily::Attack {
+        data = attack::close(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Drop && family == PacketFamily::Attack {
+        data = attack::drop(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Add && family == PacketFamily::Item {
+        data = item::add(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Delete && family == PacketFamily::Item {
+        data = item::delete(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Pickup && family == PacketFamily::Item {
+        data = item::pickup(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Result && family == PacketFamily::NPCRange {
+        data = npc_range::result(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Update && family == PacketFamily::Gather {
+        data = gather::update(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Spawn && family == PacketFamily::Gather {
+        data = gather::spawn(player.clone(), data).await;
     }
 
     let is_ping = (family == PacketFamily::System && action == PacketAction::Syn3)

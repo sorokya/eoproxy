@@ -39,6 +39,22 @@ pub async fn handle_client_packet(
         data = r#move::cast(player.clone(), data).await;
     }
 
+    if action == PacketAction::Set && family == PacketFamily::Move {
+        data = r#move::set(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Hit && family == PacketFamily::Move {
+        data = r#move::hit(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Open && family == PacketFamily::Global {
+        data = Bytes::new();
+    }
+
+    if action == PacketAction::Close && family == PacketFamily::Global {
+        data = Bytes::new();
+    }
+
     let is_ping = (family == PacketFamily::System && action == PacketAction::Syn2)
         || (family == PacketFamily::Security && action == PacketAction::Syn1);
     let is_sleeping = player.get_sleeping().await;

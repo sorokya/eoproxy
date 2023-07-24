@@ -36,6 +36,10 @@ impl PlayerHandle {
         Ok(Self { tx })
     }
 
+    pub fn request_map(&self, id: EOShort) {
+      let _ = self.tx.send(Command::RequestMap(id));
+    }
+
     pub async fn add_web_socket(&self, ws: WSHandle) {
         let (tx, rx) = oneshot::channel();
         let _ = self.tx.send(Command::AddWebSocket { respond_to: tx, ws });

@@ -57,7 +57,7 @@ impl Character {
             value -= 10;
         }
 
-        self.direction = Direction::from_char(value).unwrap();
+        self.direction = Direction::from_char(value).unwrap_or_default();
     }
 
     pub fn get_direction_sitting_hidden(&self) -> EOChar {

@@ -3,11 +3,14 @@ use eo::{
     data::{EOShort, Serializeable, StreamBuilder, StreamReader},
     protocol::{
         server::play::{Confirm, Result, ResultData},
-        AdminLevel,
+        AdminLevel, PacketAction, PacketFamily,
     },
 };
 
-use crate::{player::PlayerHandle, utils::nearby_to_ws_message};
+use crate::{
+    player::{PlayerHandle, PlayerState},
+    utils::nearby_to_ws_message,
+};
 
 pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
@@ -16,6 +19,8 @@ pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
     confirm.deserialize(&reader);
 
     debug!("{:?}", confirm);
+
+    player.set_state(PlayerState::Playing);
 
     let player_id = player.get_id().await;
     let mut character = player.get_character().await;
@@ -37,6 +42,12 @@ pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
         .set_server_encryption_modifier(confirm.server_encryption_modifier as EOShort)
         .await;
 
+    player.send_to_server(
+        PacketAction::Open,
+        PacketFamily::Global,
+        Bytes::from(vec![0x79]),
+    );
+
     let mut builder = StreamBuilder::new();
     confirm.serialize(&mut builder);
     builder.get()
@@ -54,6 +65,9 @@ pub async fn result(player: PlayerHandle, data: Bytes) -> Bytes {
         spoofed_data.admin = AdminLevel::HighGameMaster;
 
         player.set_last_warp(spoofed_data.map_id, 0).await;
+        player.send_message_to_web_sockets(crate::ws::Message::SetMapId {
+            id: spoofed_data.map_id,
+        });
 
         player.set_character(crate::character::Character {
             id: spoofed_data.character_id,

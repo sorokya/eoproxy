@@ -1,8 +1,14 @@
-use eo::data::{EOChar, EOShort, EOThree};
+use eo::data::{EOChar, EOInt, EOShort, EOThree};
 
 #[derive(Serialize, Debug, Clone)]
 pub enum Message {
+    AddNpc(WSNPC),
+    AddCharacter(WSCharacter),
+    AddItem(WSItem),
     SetPlayerId {
+        id: EOShort,
+    },
+    SetMapId {
         id: EOShort,
     },
     SetNearbyInfo {
@@ -23,13 +29,13 @@ pub enum Message {
         y: EOChar,
         direction: EOChar,
     },
-    UpdateCharacterHP {
-        id: EOShort,
-        hp: EOThree,
-    },
-    UpdateNpcHP {
+    NpcDie(EOChar),
+    RemoveCharacter(EOShort),
+    RemoveItem(EOShort),
+    NpcTakeHit {
         index: EOChar,
-        hp: EOThree,
+        percent: EOChar,
+        damage: EOInt,
     },
     UpdateGatheringAmount {
         index: EOChar,

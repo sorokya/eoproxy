@@ -2,7 +2,7 @@ use bytes::Bytes;
 use chrono::Local;
 use eo::protocol::{PacketAction, PacketFamily};
 
-use crate::utils::pretty_print_packet;
+use crate::{utils::pretty_print_packet, ws::Message};
 
 use super::Player;
 impl Player {
@@ -29,6 +29,13 @@ impl Player {
                 action
             );
             pretty_print_packet(&data);
+            self.send_message_to_web_sockets(Message::LogPacket {
+                timestamp: now.format("%H:%M:%S.%3f").to_string(),
+                action: action.to_byte(),
+                family: family.to_byte(),
+                direction: 1,
+                data: data.to_vec(),
+            });
         }
 
         let _ = self

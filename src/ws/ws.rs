@@ -18,7 +18,6 @@ impl WS {
         match command {
             Command::SendMessage(message) => {
                 let json = serde_json::to_string(&message).unwrap();
-                debug!("Sending: {}", json);
                 let _ = self.socket.send(Message::Text(json)).await;
             }
         }

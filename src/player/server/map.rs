@@ -4,7 +4,7 @@ use eo::{
     protocol::server::map::{Request, Update},
 };
 
-use crate::player::PlayerHandle;
+use crate::{player::PlayerHandle, utils::nearby_to_ws_message, ws::Message};
 
 pub async fn request(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
@@ -26,13 +26,16 @@ pub async fn request(player: PlayerHandle, data: Bytes) -> Bytes {
     data
 }
 
-pub async fn update(_player: PlayerHandle, data: Bytes) -> Bytes {
+pub async fn update(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
 
     let mut update = Update::default();
     update.deserialize(&reader);
 
     debug!("{:?}", update);
+
+    player.send_message_to_web_sockets(Message::SetMapId { id: update.map_id });
+    player.send_message_to_web_sockets(nearby_to_ws_message(&update.nearby));
 
     data
 }

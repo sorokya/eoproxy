@@ -115,7 +115,7 @@ pub fn character_map_info_to_ws(c: &CharacterMapInfo) -> WSCharacter {
             value -= 10;
         }
 
-        direction = Direction::from_char(value).unwrap();
+        direction = Direction::from_char(value).unwrap_or_default();
     }
 
     {

@@ -14,6 +14,7 @@ use super::PlayerState;
 
 #[derive(Debug)]
 pub enum Command {
+    RequestMap(EOShort),
     AddWebSocket {
         respond_to: oneshot::Sender<()>,
         ws: WSHandle,

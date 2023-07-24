@@ -8,7 +8,13 @@ use eo::{
 };
 use tokio::{net::TcpStream, sync::mpsc::UnboundedReceiver};
 
-use crate::{bus::Bus, character::Character, world::WorldHandle, ws::WSHandle, SETTINGS};
+use crate::{
+    bus::Bus,
+    character::Character,
+    world::WorldHandle,
+    ws::{Message, WSHandle},
+    SETTINGS,
+};
 
 use super::{Command, PlayerState};
 
@@ -45,6 +51,7 @@ pub struct Player {
 
 mod fake_warp;
 mod return_from_fake_warp;
+mod send_message_to_web_sockets;
 mod send_to_client;
 mod send_to_server;
 
@@ -91,12 +98,24 @@ impl Player {
         match command {
             Command::AddWebSocket { respond_to, ws } => {
                 self.web_sockets.push(ws);
+                if self.state != PlayerState::Uninitialized {
+                    self.send_message_to_web_sockets(Message::SetPlayerId { id: self.id });
+
+                    if let Some(warp) = self.last_warp.as_ref() {
+                        self.send_message_to_web_sockets(Message::SetMapId { id: warp.map_id });
+                    }
+
+                    self.send_to_server(
+                        PacketAction::Request,
+                        PacketFamily::Refresh,
+                        Bytes::from(vec![0xFF]),
+                    )
+                    .await;
+                }
                 let _ = respond_to.send(());
             }
             Command::SendMessageToWebSockets { message } => {
-                for ws in &self.web_sockets {
-                    ws.send_message(message.clone());
-                }
+                self.send_message_to_web_sockets(message);
             }
             Command::Close(reason) => {
                 self.client_queue.borrow_mut().clear();
@@ -260,6 +279,13 @@ impl Player {
             Command::UpdateNearbyInfo { respond_to, nearby } => {
                 self.nearby = nearby;
                 let _ = respond_to.send(());
+            }
+            Command::RequestMap(id) => {
+                let mut builder = StreamBuilder::new();
+                builder.add_short(id);
+                builder.add_short(self.last_warp.as_ref().unwrap().session_id);
+                self.send_to_server(PacketAction::Get, PacketFamily::Map, builder.get())
+                    .await;
             }
         }
 

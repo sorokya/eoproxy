@@ -22,6 +22,12 @@ pub async fn private(player: PlayerHandle, data: Bytes) -> Bytes {
             "ping" => "pong".to_string(),
             "wb" => player.warp_back().await,
             "antiwarp" => player.toggle_anti_warp().await,
+            "dlm" => {
+              if let Ok(map_id) = u16::from_str_radix(args[1], 10) {
+                player.request_map(map_id);
+              }
+              String::new()
+            },
             "decode" => {
                 if args.len() > 5 {
                     "Too many arguments".to_string()

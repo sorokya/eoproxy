@@ -19,9 +19,9 @@ impl Player {
         let update = server::map::Update {
             warp_type: WarpType::MapSwitch,
             map_id,
+            channel: 1,
             unk1: 1,
             unk2: 1,
-            unk3: 1,
             animation: WarpAnimation::Admin,
             nearby: eo::protocol::NearbyInfo {
                 num_characters: 1,

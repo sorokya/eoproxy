@@ -7,9 +7,9 @@ use eo::{
     },
 };
 
-use crate::player::PlayerHandle;
+use crate::player::{PlayerHandle, PlayerState};
 
-pub async fn confirm(_player: PlayerHandle, data: Bytes) -> Bytes {
+pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
 
     let mut confirm = Confirm::default();
@@ -24,6 +24,8 @@ pub async fn confirm(_player: PlayerHandle, data: Bytes) -> Bytes {
     }
 
     debug!("{:?}", confirm);
+
+    player.set_state(PlayerState::LoggedIn);
 
     let mut builder = StreamBuilder::new();
     confirm.serialize(&mut builder);

@@ -4,7 +4,7 @@ use eo::{
     protocol::server::refresh::Result,
 };
 
-use crate::player::PlayerHandle;
+use crate::{player::PlayerHandle, utils::nearby_to_ws_message};
 
 pub async fn result(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
@@ -12,17 +12,9 @@ pub async fn result(player: PlayerHandle, data: Bytes) -> Bytes {
     let mut result = Result::default();
     result.deserialize(&reader);
 
-    player.update_nearby_info(result.nearby.clone()).await;
+    player.send_message_to_web_sockets(nearby_to_ws_message(&result.nearby));
 
-    let player_id = player.get_id().await;
-    if let Some(character) = result
-        .nearby
-        .characters
-        .iter_mut()
-        .find(|c| c.id == player_id)
-    {
-        // character.unk5 = 96;
-    }
+    player.update_nearby_info(result.nearby.clone()).await;
 
     debug!("{:?}", result);
 
