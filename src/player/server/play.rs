@@ -9,11 +9,14 @@ use eo::{
 
 use crate::{
     player::{PlayerHandle, PlayerState},
-    utils::nearby_to_ws_message,
+    utils::{nearby_to_ws_message, pretty_print_packet},
 };
 
 pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
+
+    debug!("{:X?}", &data[..]);
+    pretty_print_packet(&data);
 
     let mut confirm = Confirm::default();
     confirm.deserialize(&reader);
@@ -33,8 +36,6 @@ pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
     }
 
     character.paperdoll = confirm.paperdoll.clone();
-
-    // TODO rest of paperdoll
 
     player.set_character(character);
 

@@ -31,6 +31,10 @@ pub fn decrypt_string(encrypted_str: &str, key: EOInt) -> String {
         result.push(decrypted_value as u8);
     }
 
+    for c in result.iter_mut() {
+        *c += 0x1C;
+    }
+
     String::from_utf8_lossy(&result).to_string()
 }
 

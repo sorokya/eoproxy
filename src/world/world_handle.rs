@@ -1,4 +1,8 @@
-use eo::data::EOShort;
+use bytes::Bytes;
+use eo::{
+    data::{EOChar, EOShort},
+    protocol::{PacketAction, PacketFamily},
+};
 use tokio::sync::{
     mpsc::{unbounded_channel, UnboundedSender},
     oneshot,
@@ -61,6 +65,23 @@ impl WorldHandle {
         let (tx, rx) = oneshot::channel();
         let _ = self.tx.send(Command::AddWebSocket { respond_to: tx, ws });
         rx.await.unwrap();
+    }
+
+    pub fn send_packet(
+        &self,
+        player_id: EOShort,
+        family: PacketFamily,
+        action: PacketAction,
+        data: Bytes,
+        direction: EOChar,
+    ) {
+        let _ = self.tx.send(Command::SendPacket {
+            player_id,
+            family,
+            action,
+            direction,
+            data,
+        });
     }
 }
 

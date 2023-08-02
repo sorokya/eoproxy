@@ -63,6 +63,21 @@ impl World {
                 self.web_sockets.push(ws);
                 let _ = respond_to.send(());
             }
+            Command::SendPacket {
+                player_id,
+                family,
+                action,
+                direction,
+                data,
+            } => {
+                if let Some(player) = self.players.get(&player_id) {
+                    match direction {
+                        0 => player.send_to_server(action, family, data),
+                        1 => player.send_to_client(action, family, data),
+                        _ => unreachable!("Invalid direction"),
+                    }
+                }
+            }
         }
     }
 }

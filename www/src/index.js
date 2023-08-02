@@ -4,11 +4,12 @@ import getItem from './getItem';
 import getMap from './getMap';
 import { inRange } from './distance';
 import prettyPrintPacket from './prettyPrintPacket';
+import getFamily from './getFamily';
+import getAction from './getAction';
 
 window.onload = function() {
-  const app = new App();
-
   const ws = new WebSocket('ws://localhost:8079');
+  const app = new App(ws);
 
   ws.onmessage = function(event) {
     if (event.data) {
@@ -66,7 +67,8 @@ window.onload = function() {
 };
 
 class App {
-  constructor() {
+  constructor(ws) {
+    this.ws = ws;
     this.playerId = 0;
     this.map = null;
     this.characters = [];
@@ -78,7 +80,15 @@ class App {
     this.itemTable = document.getElementById('item-table');
     this.gatheringTable = document.getElementById('gathering-table');
     this.packetLog = document.getElementById('packet-log');
+    this.packetDialog = document.getElementById('packet-dialog');
+    this.destinationSelect = document.getElementById('destination');
+    this.familySelect = document.getElementById('family');
+    this.actionSelect = document.getElementById('action');
+    this.txtPacketData = document.getElementById('packet');
     this.packetAutoScroll = true;
+
+    this.populateFamilyOptions();
+    this.populateActionOptions();
 
     document.getElementById('packet-clear').addEventListener('click', () => {
       this.packetLog.innerHTML = '';
@@ -86,6 +96,27 @@ class App {
 
     document.getElementById('packet-auto-scroll').addEventListener('change', (e) => {
       this.packetAutoScroll = e.target.checked;
+    });
+
+    document.getElementById('btn-send-packet').addEventListener('click', (e) => {
+      e.preventDefault();
+      const packet = {
+        action: parseInt(this.actionSelect.value, 10),
+        family: parseInt(this.familySelect.value, 10),
+        direction: this.destinationSelect.value === 'client' ? 1 : 0,
+        playerId: this.playerId,
+        data: this.txtPacketData.value
+          .trim()
+          .split(' ')
+          .map((b) => {
+            return parseInt(b, 16);
+          }),
+      };
+      this.ws.send(
+        JSON.stringify({
+          SendPacket: packet,
+        }),
+      );
     });
 
     const headers = document.querySelectorAll('.list .header');
@@ -106,8 +137,39 @@ class App {
     setInterval(this.render.bind(this), 300);
   }
 
+  populateFamilyOptions() {
+    for (let i = 1; i <= 255; ++i) {
+      const option = document.createElement('option');
+      option.value = i;
+      option.innerText = getFamily(i);
+      this.familySelect.appendChild(option);
+    }
+  }
+
+  populateActionOptions() {
+    for (let i = 1; i <= 255; ++i) {
+      const option = document.createElement('option');
+      option.value = i;
+      option.innerText = getAction(i);
+      this.actionSelect.appendChild(option);
+    }
+  }
+
   logPacket(data) {
     const packet = prettyPrintPacket(data);
+
+    packet.addEventListener('click', () => {
+      this.destinationSelect.value = data.direction === 1 ? 'client' : 'server';
+      this.familySelect.value = data.family;
+      this.actionSelect.value = data.action;
+      this.txtPacketData.value = data.data
+        .map((b) => {
+          return b.toString(16).toUpperCase().padStart(2, '0');
+        })
+        .join(' ');
+      this.packetDialog.showModal();
+    });
+
     this.packetLog.appendChild(packet);
     if (this.packetAutoScroll) {
       this.packetLog.scrollTop = this.packetLog.scrollHeight;

@@ -1,4 +1,8 @@
-use eo::data::EOShort;
+use bytes::Bytes;
+use eo::{
+    data::{EOChar, EOShort},
+    protocol::{PacketAction, PacketFamily},
+};
 use tokio::sync::oneshot;
 
 use crate::{player::PlayerHandle, ws::WSHandle};
@@ -25,5 +29,12 @@ pub enum Command {
     AddWebSocket {
         respond_to: oneshot::Sender<()>,
         ws: WSHandle,
+    },
+    SendPacket {
+        player_id: EOShort,
+        family: PacketFamily,
+        action: PacketAction,
+        direction: EOChar,
+        data: Bytes,
     },
 }

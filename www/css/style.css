@@ -148,3 +148,15 @@ td {
 .ff {
   color: #b78277;
 }
+
+#packet-dialog {
+  border: 1px solid black;
+  border-radius: 5px;
+  position: fixed;
+  top: 10vh;
+  width: 80%;
+}
+
+#packet {
+  width: 100%;
+}

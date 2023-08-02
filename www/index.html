@@ -88,6 +88,25 @@
         </table>
       </div>
     </div>
+    <dialog id="packet-dialog">
+      <form>
+        <label for="destination">Destination</label>
+        <select id="destination">
+          <option value="client">Client</option>
+          <option value="server">Server</option>
+        </select>
+        <label for="family">Family</label>
+        <select id="family"></select>
+        <label for="action">Action</label>
+        <select id="action"></select>
+        <br />
+        <br />
+        <textarea id="packet"></textarea>
+        <br />
+        <br />
+        <button id="btn-send-packet">Send</button>
+      </form>
+    </dialog>
     <script type="module" src="/src/index.js"></script>
   </body>
 </html>

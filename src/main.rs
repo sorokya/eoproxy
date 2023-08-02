@@ -93,7 +93,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     };
 
-                    let ws = WSHandle::new(socket);
+                    let ws = WSHandle::new(socket, world.clone());
                     world.add_websocket(ws).await;
                 }
                 Ok((socket, addr)) = tcp_listener.accept() => {

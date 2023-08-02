@@ -1,6 +1,6 @@
 use eo::data::{EOChar, EOInt, EOShort, EOThree};
 
-#[derive(Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub enum Message {
     AddNpc(WSNPC),
     AddCharacter(WSCharacter),
@@ -48,9 +48,17 @@ pub enum Message {
         direction: EOChar,
         data: Vec<u8>,
     },
+    SendPacket {
+        #[serde(rename = "playerId")]
+        player_id: EOShort,
+        action: EOChar,
+        family: EOChar,
+        direction: EOChar,
+        data: Vec<u8>,
+    },
 }
 
-#[derive(Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct WSCharacter {
     pub id: EOShort,
     pub name: String,
@@ -80,7 +88,7 @@ pub struct WSCharacter {
     pub shield: EOShort,
 }
 
-#[derive(Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct WSNPC {
     pub index: EOChar,
     pub id: EOShort,
@@ -88,7 +96,7 @@ pub struct WSNPC {
     pub y: EOChar,
 }
 
-#[derive(Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct WSItem {
     pub index: EOShort,
     pub id: EOShort,
@@ -103,7 +111,7 @@ pub struct WSItem {
     pub y: EOChar,
 }
 
-#[derive(Serialize, Debug, Clone)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct WSGathering {
     pub index: EOChar,
     pub amount: EOChar,
