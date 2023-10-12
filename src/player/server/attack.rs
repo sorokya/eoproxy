@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use eo::{
     data::{EOChar, Serializeable, StreamReader},
-    protocol::server::attack::{Close, Drop, Hit},
+    protocol::server::attack::{Drop, Hit, Play},
 };
 
 use crate::{
@@ -24,13 +24,13 @@ pub async fn hit(player: PlayerHandle, data: Bytes) -> Bytes {
     data
 }
 
-pub async fn close(player: PlayerHandle, data: Bytes) -> Bytes {
+pub async fn play(player: PlayerHandle, data: Bytes) -> Bytes {
     let reader = StreamReader::new(data.clone());
 
-    let mut close = Close::default();
-    close.deserialize(&reader);
+    let mut play = Play::default();
+    play.deserialize(&reader);
 
-    player.send_message_to_web_sockets(Message::NpcDie(close.npc_index as EOChar));
+    player.send_message_to_web_sockets(Message::NpcDie(play.npc_index as EOChar));
 
     data
 }

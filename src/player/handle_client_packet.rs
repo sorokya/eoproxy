@@ -51,7 +51,7 @@ pub async fn handle_client_packet(
         data = Bytes::new();
     }
 
-    if action == PacketAction::Close && family == PacketFamily::Global {
+    if action == PacketAction::Play && family == PacketFamily::Global {
         data = Bytes::new();
     }
 

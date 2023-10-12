@@ -43,11 +43,11 @@ pub async fn confirm(player: PlayerHandle, data: Bytes) -> Bytes {
         .set_server_encryption_modifier(confirm.server_encryption_modifier as EOShort)
         .await;
 
-    player.send_to_server(
-        PacketAction::Open,
-        PacketFamily::Global,
-        Bytes::from(vec![0x79]),
-    );
+    // player.send_to_server(
+    //     PacketAction::Switch,
+    //     PacketFamily::Chat,
+    //     Bytes::from(vec![0x79]),
+    // );
 
     let mut builder = StreamBuilder::new();
     confirm.serialize(&mut builder);

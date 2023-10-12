@@ -87,8 +87,8 @@ pub async fn handle_server_packet(
         data = attack::hit(player.clone(), data).await;
     }
 
-    if action == PacketAction::Close && family == PacketFamily::Attack {
-        data = attack::close(player.clone(), data).await;
+    if action == PacketAction::Play && family == PacketFamily::Attack {
+        data = attack::play(player.clone(), data).await;
     }
 
     if action == PacketAction::Drop && family == PacketFamily::Attack {
