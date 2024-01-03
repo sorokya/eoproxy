@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use eo::{
-    data::{EOInt, Serializeable, StreamReader},
+    data::{Serializeable, StreamReader},
     protocol::server::init::{Init, InitData},
 };
 
@@ -22,10 +22,9 @@ pub async fn init(player: PlayerHandle, data: Bytes) -> Bytes {
         player.send_message_to_web_sockets(Message::SetPlayerId { id: data.player_id });
         player.set_initial_sequence(data.seq_bytes).await;
         player
-            .set_encryption_keys(data.server_encryption_key, data.client_encryption_key)
+            .set_encode_multiples(data.encode_multiple, data.decode_multiple)
             .await;
         player.set_state(PlayerState::Initialized);
-        player.increment_extra_param(data.unk1 as EOInt).await;
     }
 
     data

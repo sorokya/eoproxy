@@ -4,13 +4,12 @@ use bytes::{BufMut, Bytes, BytesMut};
 use chrono::{DateTime, Local};
 use eo::{
     data::{encode_number, EOByte},
-    net::{PacketProcessor, PacketSource},
+    net::PacketProcessor,
 };
 use tokio::net::TcpStream;
 
 const PACKET_LENGTH_SIZE: usize = 2;
 
-#[derive(Debug)]
 pub struct Bus {
     socket: TcpStream,
     pub packet_processor: PacketProcessor,
@@ -58,15 +57,7 @@ impl Bus {
         );
 
         let mut data_buf = buf.split_off(2);
-        if data_buf[0] != 0xFF && data_buf[1] != 0xFF {
-            self.packet_processor.encode(
-                match self.name.as_str() {
-                    "Server" => PacketSource::Client,
-                    _ => PacketSource::Server,
-                },
-                &mut data_buf,
-            );
-        }
+        self.packet_processor.encode(&mut data_buf);
         buf.unsplit(data_buf);
 
         trace!(
@@ -109,15 +100,7 @@ impl Bus {
                                 &data_buf[..]
                             );
 
-                            if data_buf[0] != 0xFF && data_buf[1] != 0xFF {
-                                self.packet_processor.decode(
-                                    match self.name.as_str() {
-                                        "Server" => PacketSource::Server,
-                                        _ => PacketSource::Client,
-                                    },
-                                    &mut data_buf,
-                                );
-                            }
+                            self.packet_processor.decode(&mut data_buf);
 
                             self.timestamp = Local::now();
                             trace!(

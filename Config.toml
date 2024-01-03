@@ -1,7 +1,10 @@
 [server]
-# host = "192.168.11.40"
-host = "game.endless-online.com"
-port = "8078"
+# host = "gameserver.ddns.eo-rs.dev"
+# host = "eo-rs.dev"
+host = "localhost"
+# host = "192.168.0.28"
+# port = "8078"
+port = "8077"
 
 [proxy]
 host = "0.0.0.0"

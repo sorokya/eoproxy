@@ -1,7 +1,8 @@
 use bytes::Bytes;
+use chrono::{DateTime, Utc};
 use eo::{
-    data::{EOByte, EOChar, EOInt, EOShort, EOThree},
-    protocol::{Coords, NearbyInfo, PacketAction, PacketFamily},
+    data::{EOByte, EOChar, EOShort},
+    protocol::{PacketAction, PacketFamily},
 };
 use tokio::sync::oneshot;
 
@@ -14,7 +15,6 @@ use super::PlayerState;
 
 #[derive(Debug)]
 pub enum Command {
-    RequestMap(EOShort),
     AddWebSocket {
         respond_to: oneshot::Sender<()>,
         ws: WSHandle,
@@ -23,14 +23,6 @@ pub enum Command {
         message: Message,
     },
     Close(String),
-    IncrementExtraParam {
-        respond_to: oneshot::Sender<()>,
-        amount: EOInt,
-    },
-    RememberChallenge {
-        respond_to: oneshot::Sender<()>,
-        challenge: EOThree,
-    },
     SendToClient(PacketAction, PacketFamily, Bytes),
     SendToServer(PacketAction, PacketFamily, Bytes),
     SetHandlingClientPacket {
@@ -44,19 +36,21 @@ pub enum Command {
     GetCharacter(oneshot::Sender<Character>),
     SetCharacter(Character),
     GetId(oneshot::Sender<EOShort>),
+    SetTimestamp(DateTime<Utc>),
+    GetTimestamp(oneshot::Sender<Option<DateTime<Utc>>>),
     SetId {
         respond_to: oneshot::Sender<()>,
         id: EOShort,
+    },
+    SetEncodeMultiples {
+        respond_to: oneshot::Sender<()>,
+        encode_multiple: EOByte,
+        decode_multiple: EOByte,
     },
     SetInitialSequence {
         respond_to: oneshot::Sender<()>,
         s1: EOByte,
         s2: EOByte,
-    },
-    SetEncryptionKeys {
-        respond_to: oneshot::Sender<()>,
-        server_encryption_key: EOShort,
-        client_encryption_key: EOShort,
     },
     SetState(PlayerState),
     SetPingSequence {
@@ -64,28 +58,11 @@ pub enum Command {
         s1: EOShort,
         s2: EOChar,
     },
-    SetClientEncryptionModifier {
-        respond_to: oneshot::Sender<()>,
-        modifier: EOShort,
-    },
-    SetServerEncryptionModifier {
-        respond_to: oneshot::Sender<()>,
-        modifier: EOShort,
-    },
     SetLastWarp {
         respond_to: oneshot::Sender<()>,
         map_id: EOShort,
         session_id: EOShort,
     },
-    GetSleeping(oneshot::Sender<bool>),
-    Sleep(oneshot::Sender<()>),
-    Wake(oneshot::Sender<()>),
-    FakeWarp {
-        respond_to: oneshot::Sender<()>,
-        map_id: EOShort,
-        coords: Coords,
-    },
-    ReturnFromFakeWap(oneshot::Sender<()>),
     GetAntiWarp {
         respond_to: oneshot::Sender<bool>,
     },
@@ -94,9 +71,5 @@ pub enum Command {
     },
     WarpBack {
         respond_to: oneshot::Sender<String>,
-    },
-    UpdateNearbyInfo {
-        respond_to: oneshot::Sender<()>,
-        nearby: NearbyInfo,
     },
 }

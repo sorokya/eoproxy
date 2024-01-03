@@ -1,7 +1,8 @@
 use bytes::Bytes;
+use chrono::{DateTime, Utc};
 use eo::{
-    data::{EOByte, EOChar, EOInt, EOShort, EOThree},
-    protocol::{Coords, NearbyInfo, PacketAction, PacketFamily},
+    data::{EOByte, EOChar, EOShort},
+    protocol::{NearbyInfo, PacketAction, PacketFamily},
 };
 use tokio::{
     net::TcpStream,
@@ -36,14 +37,20 @@ impl PlayerHandle {
         Ok(Self { tx })
     }
 
-    pub fn request_map(&self, id: EOShort) {
-      let _ = self.tx.send(Command::RequestMap(id));
-    }
-
     pub async fn add_web_socket(&self, ws: WSHandle) {
         let (tx, rx) = oneshot::channel();
         let _ = self.tx.send(Command::AddWebSocket { respond_to: tx, ws });
         rx.await.unwrap();
+    }
+
+    pub async fn get_timestamp(&self) -> Option<DateTime<Utc>> {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::GetTimestamp(tx));
+        rx.await.unwrap()
+    }
+
+    pub fn set_timestamp(&self, timestamp: DateTime<Utc>) {
+        let _ = self.tx.send(Command::SetTimestamp(timestamp));
     }
 
     pub fn send_message_to_web_sockets(&self, message: Message) {
@@ -52,15 +59,6 @@ impl PlayerHandle {
 
     pub fn close(&self, reason: String) {
         let _ = self.tx.send(Command::Close(reason));
-    }
-
-    pub async fn increment_extra_param(&self, amount: EOInt) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::IncrementExtraParam {
-            respond_to: tx,
-            amount,
-        });
-        rx.await.unwrap();
     }
 
     pub fn send_to_client(&self, action: PacketAction, family: PacketFamily, buf: Bytes) {
@@ -130,35 +128,22 @@ impl PlayerHandle {
         rx.await.unwrap();
     }
 
+    pub async fn set_encode_multiples(&self, encode_multiple: EOByte, decode_multiple: EOByte) {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.tx.send(Command::SetEncodeMultiples {
+            respond_to: tx,
+            encode_multiple,
+            decode_multiple,
+        });
+        rx.await.unwrap();
+    }
+
     pub async fn set_initial_sequence(&self, seq_bytes: [EOByte; 2]) {
         let (tx, rx) = oneshot::channel();
         let _ = self.tx.send(Command::SetInitialSequence {
             respond_to: tx,
             s1: seq_bytes[0],
             s2: seq_bytes[1],
-        });
-        rx.await.unwrap();
-    }
-
-    pub async fn set_encryption_keys(
-        &self,
-        server_encryption_key: EOShort,
-        client_encryption_key: EOShort,
-    ) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::SetEncryptionKeys {
-            respond_to: tx,
-            server_encryption_key,
-            client_encryption_key,
-        });
-        rx.await.unwrap();
-    }
-
-    pub async fn remember_challenge(&self, challenge: EOThree) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::RememberChallenge {
-            respond_to: tx,
-            challenge,
         });
         rx.await.unwrap();
     }
@@ -177,24 +162,6 @@ impl PlayerHandle {
         rx.await.unwrap();
     }
 
-    pub async fn set_client_encryption_modifier(&self, modifier: EOShort) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::SetClientEncryptionModifier {
-            respond_to: tx,
-            modifier,
-        });
-        rx.await.unwrap();
-    }
-
-    pub async fn set_server_encryption_modifier(&self, modifier: EOShort) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::SetServerEncryptionModifier {
-            respond_to: tx,
-            modifier,
-        });
-        rx.await.unwrap();
-    }
-
     pub async fn warp_back(&self) -> String {
         let (tx, rx) = oneshot::channel();
         let _ = self.tx.send(Command::WarpBack { respond_to: tx });
@@ -207,49 +174,6 @@ impl PlayerHandle {
             respond_to: tx,
             map_id,
             session_id,
-        });
-        rx.await.unwrap();
-    }
-
-    pub async fn fake_warp(&self, map_id: EOShort, coords: Coords) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::FakeWarp {
-            respond_to: tx,
-            map_id,
-            coords,
-        });
-        rx.await.unwrap();
-    }
-
-    pub async fn return_from_fake_warp(&self) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::ReturnFromFakeWap(tx));
-        rx.await.unwrap();
-    }
-
-    pub async fn get_sleeping(&self) -> bool {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::GetSleeping(tx));
-        rx.await.unwrap()
-    }
-
-    pub async fn sleep(&self) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::Sleep(tx));
-        rx.await.unwrap();
-    }
-
-    pub async fn wake(&self) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::Wake(tx));
-        rx.await.unwrap();
-    }
-
-    pub async fn update_nearby_info(&self, nearby: NearbyInfo) {
-        let (tx, rx) = oneshot::channel();
-        let _ = self.tx.send(Command::UpdateNearbyInfo {
-            respond_to: tx,
-            nearby,
         });
         rx.await.unwrap();
     }
