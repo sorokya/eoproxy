@@ -1,6 +1,9 @@
 use bytes::Bytes;
 use chrono::Local;
-use eo::protocol::{PacketAction, PacketFamily};
+use eo::{
+    data::encode_number,
+    protocol::{PacketAction, PacketFamily},
+};
 
 use crate::{utils::pretty_print_packet, ws::Message};
 
@@ -13,10 +16,13 @@ impl Player {
         data: Bytes,
     ) {
         if data.len() < 1000 {
+            let id_encoded = encode_number(self.id as u32);
             let now = Local::now();
             println!(
-                "{} [S->C] {:?}_{:?}",
+                "{} PID: [{:X} {:X}] [S->C] {:?}_{:?}",
                 now.format("%H:%M:%S.%3f"),
+                id_encoded[0],
+                id_encoded[1],
                 family,
                 action
             );

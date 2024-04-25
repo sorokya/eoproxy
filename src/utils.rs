@@ -1,5 +1,14 @@
+use std::{
+    fs::{File, OpenOptions},
+    io::Write,
+    path::Path,
+};
+
 use ansi_term::Color;
 use bytes::Bytes;
+use eo::protocol::{PacketAction, PacketFamily};
+
+use crate::PacketDirection;
 
 const STRING_COLOR: Color = Color::White;
 const DEFAULT_COLOR: Color = Color::Fixed(240);
@@ -56,4 +65,40 @@ pub fn pretty_print_packet(packet: &Bytes) {
         }
     }
     print!("\n\n");
+}
+
+pub fn log_packet(
+    direction: PacketDirection,
+    family: &PacketFamily,
+    action: &PacketAction,
+    data: &Bytes,
+) {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .append(true)
+        .open("./packets.log")
+        .unwrap();
+
+    match direction {
+        PacketDirection::ClientToServer => {
+            file.write_all(format!("C->S: {:?}_{:?}\n", family, action).as_bytes())
+                .unwrap();
+            for byte in data {
+                file.write_all(format!("{:X} ", byte).as_bytes()).unwrap();
+            }
+            file.write_all(b"\n").unwrap();
+        }
+        PacketDirection::ServerToClient => {
+            file.write_all(format!("S->C: {:?}_{:?}\n", family, action).as_bytes())
+                .unwrap();
+            for byte in data {
+                file.write_all(format!("{:X} ", byte).as_bytes()).unwrap();
+            }
+            file.write_all(b"\n").unwrap();
+        }
+    }
+
+    file.flush().unwrap();
 }

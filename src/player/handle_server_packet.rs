@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use eo::protocol::{PacketAction, PacketFamily};
 
-use crate::player::server::init;
+use crate::{player::server::init, utils::log_packet, PacketDirection};
 
 use super::{
     server::{connection, effect, walk, warp},
@@ -36,6 +36,8 @@ pub async fn handle_server_packet(
 
     let mut data = packet.slice(2..);
 
+    log_packet(PacketDirection::ServerToClient, &family, &action, &data);
+
     if action == PacketAction::Init && family == PacketFamily::Init {
         data = init::init(player.clone(), data).await;
     }
@@ -68,9 +70,9 @@ pub async fn handle_server_packet(
         data = warp::request(player.clone(), data).await;
     }
 
-    if data.len() > 0 {
-        player.send_to_client(action, family, data);
-    }
+    // if data.len() > 0 {
+    player.send_to_client(action, family, data);
+    // }
 
     player.set_handling_server_packet(false).await;
 

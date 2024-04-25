@@ -1,7 +1,12 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use eo::protocol::{PacketAction, PacketFamily};
+use eo::{
+    data::decode_number,
+    protocol::{PacketAction, PacketFamily},
+};
+
+use crate::{utils::log_packet, PacketDirection};
 
 use super::{client::talk, PlayerHandle};
 
@@ -34,8 +39,11 @@ pub async fn handle_client_packet(
     let mut data = if action == PacketAction::Init && family == PacketFamily::Init {
         packet.slice(2..)
     } else {
+        debug!("Client sequence: {}", decode_number(&packet[2..3]));
         packet.slice(3..)
     };
+
+    log_packet(PacketDirection::ClientToServer, &family, &action, &data);
 
     if action == PacketAction::Tell && family == PacketFamily::Talk {
         data = talk::tell(player.clone(), data).await;

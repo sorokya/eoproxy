@@ -1,6 +1,9 @@
 use bytes::{BufMut, Bytes, BytesMut};
 use chrono::Local;
-use eo::protocol::{PacketAction, PacketFamily};
+use eo::{
+    data::{decode_number, encode_number},
+    protocol::{PacketAction, PacketFamily},
+};
 
 use crate::{utils::pretty_print_packet, ws::Message};
 
@@ -16,12 +19,16 @@ impl Player {
         if action != PacketAction::Init && family != PacketFamily::Init {
             let sequence_bytes = self.sequencer.get_sequence_bytes();
             buf.put_u8(sequence_bytes[0]);
+            debug!("Proxy sequence: {}", decode_number(&sequence_bytes[0..1]));
         }
 
         let now = Local::now();
+        let id_encoded = encode_number(self.id as u32);
         println!(
-            "{} [C->S] {:?}_{:?}",
+            "{} PID: [{:X} {:X}] [C->S] {:?}_{:?}",
             now.format("%H:%M:%S.%3f"),
+            id_encoded[0],
+            id_encoded[1],
             family,
             action
         );
