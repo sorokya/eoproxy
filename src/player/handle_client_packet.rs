@@ -39,7 +39,6 @@ pub async fn handle_client_packet(
     let mut data = if action == PacketAction::Init && family == PacketFamily::Init {
         packet.slice(2..)
     } else {
-        debug!("Client sequence: {}", decode_number(&packet[2..3]));
         packet.slice(3..)
     };
 

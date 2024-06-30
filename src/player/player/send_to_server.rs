@@ -19,7 +19,6 @@ impl Player {
         if action != PacketAction::Init && family != PacketFamily::Init {
             let sequence_bytes = self.sequencer.get_sequence_bytes();
             buf.put_u8(sequence_bytes[0]);
-            debug!("Proxy sequence: {}", decode_number(&sequence_bytes[0..1]));
         }
 
         let now = Local::now();

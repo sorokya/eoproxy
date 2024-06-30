@@ -1,11 +1,11 @@
 [server]
-#host = "gameserver.ddns.eo-rs.dev"
+host = "gameserver.ddns.eo-rs.dev"
 #host = "reoserv.net"
 #host = "192.168.11.40"
-host = "localhost"
+#host = "localhost"
 # host = "10.0.2.15"
-#port = "8078"
-port = "8077"
+port = "8078"
+#port = "8077"
 
 [proxy]
 host = "0.0.0.0"
