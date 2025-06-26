@@ -1,5 +1,5 @@
 [server]
-host = "gameserver.ddns.eo-rs.dev"
+host = "localhost"
 #host = "reoserv.net"
 #host = "192.168.11.40"
 #host = "localhost"
@@ -9,8 +9,8 @@ port = "8078"
 
 [proxy]
 host = "0.0.0.0"
-port = "8078"
+port = "8079"
 
 [ws]
 host = "0.0.0.0"
-port = "8079"
+port = "8029"
