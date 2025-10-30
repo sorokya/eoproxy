@@ -8,7 +8,10 @@ use eo::{
 
 use crate::{utils::log_packet, PacketDirection};
 
-use super::{client::talk, PlayerHandle};
+use super::{
+    client::{cast, spell, talk},
+    PlayerHandle,
+};
 
 pub async fn handle_client_packet(
     packet: Bytes,
@@ -42,10 +45,22 @@ pub async fn handle_client_packet(
         packet.slice(3..)
     };
 
-    log_packet(PacketDirection::ClientToServer, &family, &action, &data);
+    //log_packet(PacketDirection::ClientToServer, &family, &action, &data);
 
     if action == PacketAction::Tell && family == PacketFamily::Talk {
         data = talk::tell(player.clone(), data).await;
+    }
+
+    if action == PacketAction::Request && family == PacketFamily::Spell {
+        data = spell::request(player.clone(), data).await;
+    }
+
+    if action == PacketAction::TargetSelf && family == PacketFamily::Spell {
+        data = cast::target_self(player.clone(), data).await;
+    }
+
+    if action == PacketAction::TargetOther && family == PacketFamily::Spell {
+        data = cast::target_other(player.clone(), data).await;
     }
 
     // if action == PacketAction::Init && family == PacketFamily::Init {

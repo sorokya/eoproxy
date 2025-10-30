@@ -4,7 +4,7 @@ use eo::protocol::{PacketAction, PacketFamily};
 use crate::{player::server::init, utils::log_packet, PacketDirection};
 
 use super::{
-    server::{connection, effect, walk, warp},
+    server::{connection, walk, warp},
     PlayerHandle,
 };
 
@@ -36,7 +36,7 @@ pub async fn handle_server_packet(
 
     let mut data = packet.slice(2..);
 
-    log_packet(PacketDirection::ServerToClient, &family, &action, &data);
+    //log_packet(PacketDirection::ServerToClient, &family, &action, &data);
 
     if action == PacketAction::Init && family == PacketFamily::Init {
         data = init::init(player.clone(), data).await;
@@ -44,22 +44,6 @@ pub async fn handle_server_packet(
 
     if action == PacketAction::Player && family == PacketFamily::Connection {
         data = connection::player(player.clone(), data).await;
-    }
-
-    if action == PacketAction::Use && family == PacketFamily::Effect {
-        data = effect::r#use(player.clone(), data).await;
-    }
-
-    if action == PacketAction::Report && family == PacketFamily::Effect {
-        data = effect::report(player.clone(), data).await;
-    }
-
-    if action == PacketAction::Spec && family == PacketFamily::Effect {
-        data = effect::spec(player.clone(), data).await;
-    }
-
-    if action == PacketAction::TargetOther && family == PacketFamily::Effect {
-        data = effect::spec(player.clone(), data).await;
     }
 
     if action == PacketAction::Reply && family == PacketFamily::Walk {
